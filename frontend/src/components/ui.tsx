@@ -1,0 +1,147 @@
+import { useRef, useState, type ReactNode } from 'react'
+import { errMsg } from '../actions'
+import { useStore } from '../store'
+import type { Recommendation } from '../types'
+
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
+const VARIANTS: Record<Variant, string> = {
+  primary: 'bg-indigo-600 text-white hover:bg-indigo-700 disabled:bg-indigo-300',
+  secondary: 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 disabled:text-slate-400',
+  ghost: 'text-slate-600 hover:bg-slate-100 disabled:text-slate-300',
+  danger: 'text-rose-600 hover:bg-rose-50 disabled:text-rose-300',
+}
+
+export function Button({ variant = 'primary', className = '', ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+  return (
+    <button
+      {...p}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
+    />
+  )
+}
+
+export function Card({ title, actions, children, className = '' }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={`rounded-xl border border-slate-200 bg-white p-5 shadow-sm ${className}`}>
+      {(title || actions) && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          {title && <h2 className="text-base font-semibold text-slate-900">{title}</h2>}
+          {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        </div>
+      )}
+      {children}
+    </section>
+  )
+}
+
+export function PageHeader({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <div className="mb-5">
+      <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
+      <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
+    </div>
+  )
+}
+
+const REC_STYLE: Record<Recommendation, string> = {
+  'Strong fit': 'bg-emerald-100 text-emerald-800',
+  'Possible fit': 'bg-amber-100 text-amber-800',
+  'Not a fit': 'bg-rose-100 text-rose-800',
+}
+export function RecBadge({ rec }: { rec: Recommendation }) {
+  return <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${REC_STYLE[rec]}`}>{rec}</span>
+}
+
+export function Pill({ children, tone = 'slate' }: { children: ReactNode; tone?: 'slate' | 'indigo' | 'rose' | 'emerald' | 'amber' }) {
+  const tones = {
+    slate: 'bg-slate-100 text-slate-700', indigo: 'bg-indigo-100 text-indigo-800', rose: 'bg-rose-100 text-rose-800',
+    emerald: 'bg-emerald-100 text-emerald-800', amber: 'bg-amber-100 text-amber-800',
+  }
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${tones[tone]}`}>{children}</span>
+}
+
+export function scoreColor(score: number) {
+  return score >= 7 ? 'bg-emerald-500' : score >= 4 ? 'bg-amber-400' : 'bg-rose-400'
+}
+export function ScoreBar({ score }: { score: number }) {
+  return (
+    <div className="flex items-center gap-2">
+      <div className="h-2 w-20 rounded-full bg-slate-100">
+        <div className={`h-2 rounded-full ${scoreColor(score)}`} style={{ width: `${score * 10}%` }} />
+      </div>
+      <span className="w-8 text-xs tabular-nums text-slate-600">{score}/10</span>
+    </div>
+  )
+}
+
+export function MatchCircle({ pct }: { pct: number }) {
+  const color = pct >= 75 ? 'text-emerald-600' : pct >= 50 ? 'text-amber-600' : 'text-rose-600'
+  return <div className={`text-2xl font-bold tabular-nums ${color}`}>{Math.round(pct)}%</div>
+}
+
+export function ErrorText({ error }: { error: string | null }) {
+  if (!error) return null
+  return <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">{children}</div>
+}
+
+/** Runs an async action and keeps its error message. */
+export function useAction() {
+  const [error, setError] = useState<string | null>(null)
+  const busy = useStore((s) => s.busy)
+  const run = async (fn: () => Promise<unknown>) => {
+    setError(null)
+    try {
+      await fn()
+    } catch (e) {
+      setError(errMsg(e))
+    }
+  }
+  return { run, error, setError, busy: !!busy }
+}
+
+export function FileDrop({ onFiles, multiple = true, label, disabled }: { onFiles: (f: File[]) => void; multiple?: boolean; label: string; disabled?: boolean }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [over, setOver] = useState(false)
+  const accept = (list: FileList | null) => {
+    if (!list?.length || disabled) return
+    onFiles(Array.from(list).slice(0, multiple ? undefined : 1))
+  }
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => !disabled && input.current?.click()}
+      onKeyDown={(e) => e.key === 'Enter' && input.current?.click()}
+      onDragOver={(e) => { e.preventDefault(); setOver(true) }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); setOver(false); accept(e.dataTransfer.files) }}
+      className={`cursor-pointer rounded-xl border-2 border-dashed p-6 text-center text-sm transition ${
+        over ? 'border-indigo-500 bg-indigo-50' : 'border-slate-300 bg-slate-50 hover:border-indigo-400'
+      } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
+    >
+      <div className="font-medium text-slate-700">{label}</div>
+      <div className="mt-1 text-xs text-slate-500">PDF or Word (.docx) · drag & drop or click</div>
+      <input
+        ref={input}
+        type="file"
+        hidden
+        multiple={multiple}
+        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        onChange={(e) => { accept(e.target.files); e.target.value = '' }}
+      />
+    </div>
+  )
+}
+
+export function List({ items, empty = 'None' }: { items: string[]; empty?: string }) {
+  if (!items.length) return <p className="text-sm text-slate-400">{empty}</p>
+  return (
+    <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
+      {items.map((i, k) => <li key={k}>{i}</li>)}
+    </ul>
+  )
+}

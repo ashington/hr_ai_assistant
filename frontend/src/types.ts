@@ -1,0 +1,99 @@
+export type CriterionType = 'must' | 'nice'
+export type Recommendation = 'Strong fit' | 'Possible fit' | 'Not a fit'
+export type Round = 'R1' | 'R2' | 'R3'
+export type Rating = 'Strong' | 'Hire' | 'No hire'
+export type Decision = 'Proceed' | 'Reject'
+
+export const ROUNDS: Round[] = ['R1', 'R2', 'R3']
+export const ROUND_LABEL: Record<Round, string> = {
+  R1: 'R1 · Technical',
+  R2: 'R2 · Behavioural & case study',
+  R3: 'R3 · HR',
+}
+export const RATINGS: Rating[] = ['Strong', 'Hire', 'No hire']
+
+export interface Criterion { name: string; type: CriterionType; weight: number }
+
+export interface ParsedFile { filename: string; text: string; char_count: number; error: string | null }
+
+export interface CandidateProfile {
+  name: string
+  email: string | null
+  phone: string | null
+  location: string | null
+  total_experience_years: number | null
+  current_title: string | null
+  skills: string[]
+  education: string[]
+  certifications: string[]
+}
+
+export interface CriterionScore { criterion: string; type: CriterionType; weight: number; score: number; evidence: string }
+
+export interface ScreenResult {
+  candidate_id: string
+  filename: string
+  profile: CandidateProfile
+  criterion_scores: CriterionScore[]
+  strengths: string[]
+  gaps: string[]
+  red_flags: string[]
+  summary: string
+  recommendation: Recommendation
+  match_pct: number
+  must_have_gaps: string[]
+  recommendation_capped: boolean
+}
+
+export interface RankedCandidate {
+  candidate_id: string
+  name: string
+  rank: number
+  match_pct: number
+  recommendation: Recommendation
+  rationale: string
+}
+
+export interface CompareResponse { ranking: RankedCandidate[]; summary: string }
+
+export interface Question {
+  question: string
+  category: string
+  expected_answer: string
+  what_good_looks_like: string
+  red_flags: string[]
+}
+
+export interface QuestionGrade { rating: Rating | null; comment: string }
+
+export interface RoundGrade {
+  overall_rating: Rating | null
+  decision: Decision | null
+  comments: string
+  /** keyed by question text, so regenerating questions doesn't misalign grades */
+  questions: Record<string, QuestionGrade>
+}
+
+export interface Candidate {
+  id: string
+  filename: string
+  text: string
+  result?: ScreenResult
+  screenError?: string
+}
+
+export interface JDForm {
+  title: string
+  level: string
+  location: string
+  employment_type: string
+  key_skills: string
+  notes: string
+}
+
+export interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  actions?: boolean
+}

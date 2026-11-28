@@ -1,0 +1,103 @@
+import io
+from pathlib import Path
+
+from openpyxl import load_workbook
+
+from app.config import get_settings
+from app.main import create_app
+from fastapi.testclient import TestClient
+
+from .fakes import CRITERIA, FakeLLM
+
+DATA = Path(__file__).resolve().parents[2] / "sample-data" / "backend-engineer"
+JD = (DATA / "jd_senior_backend_engineer.txt").read_text()
+CRIT = [c.model_dump() for c in CRITERIA]
+
+
+def screen(client, cid, resume="NAME: Ann\n" + "x" * 60):
+    r = client.post("/api/screen", json={"jd_text": JD, "criteria": CRIT, "resume_text": resume, "candidate_id": cid})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_health(client):
+    j = client.get("/api/health").json()
+    assert j["ok"] and j["ollama_up"] and j["access_code_required"] is False
+
+
+def test_parse_mixed_files(client):
+    files = [
+        ("files", ("a.pdf", (DATA / "resume_aarav_mehta.pdf").read_bytes(), "application/pdf")),
+        ("files", ("s.pdf", (DATA / "resume_scanned_image_only.pdf").read_bytes(), "application/pdf")),
+        ("files", ("n.txt", b"hello", "text/plain")),
+    ]
+    out = client.post("/api/parse", files=files).json()
+    assert out[0]["char_count"] > 100 and out[0]["error"] is None
+    assert "scanned" in out[1]["error"] and "Only PDF" in out[2]["error"]
+
+
+def test_analyze_normalises(client):
+    crit = client.post("/api/jd/analyze", json={"jd_text": JD}).json()["criteria"]
+    assert round(sum(c["weight"] for c in crit)) == 100
+
+
+def test_screen_computes_match(client):
+    r = screen(client, "c1")
+    # 9*0.4 + 8*0.3 + 5*0.3 = 7.5 -> 75%
+    assert r["match_pct"] == 75.0 and r["recommendation"] == "Strong fit" and r["candidate_id"] == "c1"
+
+
+def test_screen_caps_when_must_have_missing(client, fake_llm):
+    fake_llm.scores["PostgreSQL"] = 2
+    r = screen(client, "c1")
+    assert r["recommendation"] == "Possible fit" and r["must_have_gaps"] == ["PostgreSQL"]
+
+
+def test_compare_ranks_in_code(client, fake_llm):
+    a = screen(client, "a", "NAME: Ann\n" + "x" * 60)
+    fake_llm.scores = {"Python backend development": 10, "PostgreSQL": 10, "Kubernetes": 10}
+    b = screen(client, "b", "NAME: Bob\n" + "x" * 60)
+    out = client.post("/api/compare", json={"jd_text": JD, "results": [a, b]}).json()
+    assert [x["candidate_id"] for x in out["ranking"]] == ["b", "a"]
+    assert out["ranking"][0]["rank"] == 1 and out["ranking"][0]["rationale"] == "why b"
+
+
+def test_interview_truncates_to_count(client):
+    out = client.post("/api/interview", json={"jd_text": JD, "round": "R2", "count": 20}).json()
+    assert out["round"] == "R2" and len(out["questions"]) == 20
+    assert client.post("/api/interview", json={"jd_text": JD, "round": "R1", "count": 21}).status_code == 422
+
+
+def test_excel_export(client):
+    r = screen(client, "c1")
+    body = {
+        "job_title": "Backend",
+        "candidates": [
+            {"candidate_id": "c1", "filename": "a.pdf", "rank": 1, "status": "Offer recommended", "result": r,
+             "rounds": {"R1": {"overall_rating": "Strong", "decision": "Proceed", "comments": "Great",
+                               "questions": [{"question": "Q1", "rating": "Hire", "comment": "ok"}]}}},
+            {"candidate_id": "c2", "filename": "b.pdf", "status": "Not screened"},
+        ],
+    }
+    resp = client.post("/api/export/excel", json=body)
+    assert resp.status_code == 200 and "attachment" in resp.headers["content-disposition"]
+    wb = load_workbook(io.BytesIO(resp.content))
+    assert wb.sheetnames == ["Candidates", "Criterion Scores", "Interview Notes", "About"]
+    ws = wb["Candidates"]
+    headers = [c.value for c in ws[1]]
+    row = dict(zip(headers, [c.value for c in ws[2]]))
+    assert row["Name"] == "Ann" and row["Match %"] == 0.75 and row["R1 rating"] == "Strong"
+    assert wb["Criterion Scores"].max_row == 4 and wb["Interview Notes"]["D2"].value == "Q1"
+
+
+def test_access_code_enforced(monkeypatch):
+    monkeypatch.setenv("HR_ACCESS_CODE", "secret")
+    get_settings.cache_clear()
+    app = create_app()
+    with TestClient(app) as c:
+        app.state.llm = FakeLLM()
+        assert c.get("/api/health").status_code == 200
+        assert c.post("/api/auth/check").status_code == 401
+        assert c.post("/api/auth/check", headers={"X-Access-Code": "wrong"}).status_code == 401
+        assert c.post("/api/auth/check", headers={"X-Access-Code": "secret"}).status_code == 200
+    get_settings.cache_clear()

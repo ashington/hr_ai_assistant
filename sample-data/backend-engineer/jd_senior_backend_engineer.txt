@@ -1,0 +1,25 @@
+Senior Backend Engineer (Python)
+
+Company: Northwind Analytics (fictional) - Remote (India) / Bangalore hybrid
+
+About the role
+We are hiring a Senior Backend Engineer to design and scale the APIs behind our analytics platform.
+
+Responsibilities
+- Design, build and own Python microservices (FastAPI/Django) serving 2M+ requests per day
+- Model data in PostgreSQL and optimise slow queries
+- Deploy on AWS with Docker and Kubernetes; own CI/CD pipelines
+- Mentor 2-3 mid-level engineers and review code
+- Work with product managers to break down features
+
+Must have
+- 5+ years of professional backend development, at least 3 in Python
+- Strong REST API design experience
+- PostgreSQL or another relational database in production
+- Docker and a major cloud (AWS preferred)
+
+Nice to have
+- Kubernetes
+- Event streaming (Kafka, RabbitMQ)
+- Mentoring or tech-lead experience
+- Exposure to machine-learning pipelines

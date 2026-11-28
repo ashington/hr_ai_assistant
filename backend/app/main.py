@@ -1,0 +1,59 @@
+import hmac
+import logging
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
+
+from .api import router
+from .config import get_settings
+from .llm import LLM, LLMError
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+OPEN_PATHS = {"/api/health"}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.llm = LLM(get_settings())
+    yield
+
+
+def create_app() -> FastAPI:
+    s = get_settings()
+    app = FastAPI(title="HR AI Assistant", version="0.1.0", lifespan=lifespan)
+
+    @app.middleware("http")
+    async def access_code(request: Request, call_next):
+        path = request.url.path
+        if s.access_code and path.startswith("/api") and path not in OPEN_PATHS:
+            given = request.headers.get("x-access-code", "")
+            if not hmac.compare_digest(given.encode(), s.access_code.encode()):
+                return JSONResponse({"detail": "Wrong or missing access code."}, status_code=401)
+        return await call_next(request)
+
+    @app.exception_handler(LLMError)
+    async def llm_error(_: Request, exc: LLMError):
+        return JSONResponse({"detail": str(exc)}, status_code=503)
+
+    app.include_router(router)
+
+    dist = (Path(__file__).resolve().parent.parent / s.static_dir).resolve()
+    if dist.is_dir():
+        index = dist / "index.html"
+
+        @app.get("/{path:path}", include_in_schema=False)
+        async def spa(path: str):
+            if path.startswith("api/"):
+                return JSONResponse({"detail": "Not found"}, status_code=404)
+            target = (dist / path).resolve()
+            if path and target.is_file() and target.is_relative_to(dist):
+                return FileResponse(target)
+            return FileResponse(index)
+
+    return app
+
+
+app = create_app()

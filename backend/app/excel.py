@@ -1,0 +1,99 @@
+"""Builds the downloadable candidate report."""
+import io
+from datetime import date
+
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
+
+from .schemas import ExportRequest
+
+FONT = "Arial"
+HEADER_FILL = PatternFill("solid", fgColor="1F3864")
+REC_FILL = {"Strong fit": "C6EFCE", "Possible fit": "FFEB9C", "Not a fit": "FFC7CE"}
+
+CANDIDATE_COLUMNS = [
+    ("Rank", 7), ("Name", 22), ("Email", 26), ("Phone", 16), ("Location", 16),
+    ("Experience (yrs)", 11), ("Current title", 24), ("Key skills", 40), ("Match %", 9),
+    ("Recommendation", 14), ("Must-have gaps", 28), ("Strengths", 45), ("Gaps", 45),
+    ("Summary", 55), ("R1 rating", 10), ("R1 decision", 10), ("R1 comments", 35),
+    ("R2 rating", 10), ("R2 decision", 10), ("R2 comments", 35),
+    ("R3 rating", 10), ("R3 decision", 10), ("R3 comments", 35), ("Status", 18), ("File", 24),
+]
+
+
+def _bullets(items: list[str]) -> str:
+    return "\n".join(f"• {i}" for i in items)
+
+
+def _sheet(wb: Workbook, title: str, columns: list[tuple[str, int]], first: bool = False):
+    ws = wb.active if first else wb.create_sheet()
+    ws.title = title
+    for i, (name, width) in enumerate(columns, 1):
+        c = ws.cell(row=1, column=i, value=name)
+        c.font = Font(name=FONT, bold=True, color="FFFFFF")
+        c.fill = HEADER_FILL
+        c.alignment = Alignment(wrap_text=True, vertical="center")
+        ws.column_dimensions[get_column_letter(i)].width = width
+    ws.freeze_panes = "C2" if first else "A2"
+    return ws
+
+
+def _style_rows(ws):
+    for row in ws.iter_rows(min_row=2):
+        for c in row:
+            c.font = Font(name=FONT, size=10)
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+    if ws.max_row > 1:
+        ws.auto_filter.ref = ws.dimensions
+
+
+def build_report(req: ExportRequest) -> bytes:
+    wb = Workbook()
+    ws = _sheet(wb, "Candidates", CANDIDATE_COLUMNS, first=True)
+    crit = _sheet(wb, "Criterion Scores", [("Candidate", 22), ("Criterion", 32), ("Type", 8), ("Weight %", 9), ("Score (0-10)", 11), ("Evidence", 80)])
+    notes = _sheet(wb, "Interview Notes", [("Candidate", 22), ("Round", 7), ("#", 5), ("Question", 70), ("Rating", 10), ("Comment", 60)])
+
+    cands = sorted(req.candidates, key=lambda c: (c.rank is None, c.rank or 0, -(c.result.match_pct if c.result else 0)))
+    for c in cands:
+        r = c.result
+        p = r.profile if r else None
+        name = p.name if p else c.filename
+        row = [
+            c.rank, name, p.email if p else None, p.phone if p else None, p.location if p else None,
+            p.total_experience_years if p else None, p.current_title if p else None,
+            ", ".join(p.skills[:15]) if p else None, (r.match_pct / 100) if r else None,
+            r.recommendation if r else "Not screened", ", ".join(r.must_have_gaps) if r else None,
+            _bullets(r.strengths) if r else None, _bullets(r.gaps) if r else None, r.summary if r else None,
+        ]
+        for rnd in ("R1", "R2", "R3"):
+            g = c.rounds.get(rnd)
+            row += [g.overall_rating if g else None, g.decision if g else None, g.comments if g else None]
+        row += [c.status, c.filename]
+        ws.append(row)
+        ws.cell(row=ws.max_row, column=9).number_format = "0.0%"
+        if r:
+            ws.cell(row=ws.max_row, column=10).fill = PatternFill("solid", fgColor=REC_FILL[r.recommendation])
+            for s in r.criterion_scores:
+                crit.append([name, s.criterion, s.type, s.weight / 100, s.score, s.evidence])
+                crit.cell(row=crit.max_row, column=4).number_format = "0%"
+        for rnd in ("R1", "R2", "R3"):
+            g = c.rounds.get(rnd)
+            if g:
+                for i, q in enumerate(g.questions, 1):
+                    if q.rating or q.comment:
+                        notes.append([name, rnd, i, q.question, q.rating, q.comment])
+
+    for sheet in (ws, crit, notes):
+        _style_rows(sheet)
+
+    info = wb.create_sheet("About")
+    info["A1"] = f"Candidate report{': ' + req.job_title if req.job_title else ''}"
+    info["A1"].font = Font(name=FONT, bold=True, size=14)
+    info["A2"] = f"Generated {date.today().isoformat()} by HR AI Assistant (local model). AI scores are a screening aid; review before deciding."
+    info["A2"].font = Font(name=FONT, size=10, italic=True)
+    info.column_dimensions["A"].width = 110
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Starts the HR AI Assistant at login and restarts it if it crashes.
+     1. Replace /Users/YOUR_USER/hr_ai_assistant with your real path (2 places).
+     2. cp scripts/com.hrassistant.app.plist ~/Library/LaunchAgents/
+     3. launchctl load ~/Library/LaunchAgents/com.hrassistant.app.plist
+     Logs: /tmp/hrassistant.log -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.hrassistant.app</string>
+  <key>ProgramArguments</key>
+  <array><string>/Users/YOUR_USER/hr_ai_assistant/scripts/start.sh</string></array>
+  <key>WorkingDirectory</key><string>/Users/YOUR_USER/hr_ai_assistant</string>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/tmp/hrassistant.log</string>
+  <key>StandardErrorPath</key><string>/tmp/hrassistant.log</string>
+</dict>
+</plist>
