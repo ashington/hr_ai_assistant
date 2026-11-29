@@ -70,7 +70,7 @@ export interface RoundGrade {
   overall_rating: Rating | null
   decision: Decision | null
   comments: string
-  /** keyed by question text, so regenerating questions doesn't misalign grades */
+  /** keyed by question text, so regenerating questions doesn't misalign grades (old ones still export: see actions.gradedQuestionTexts) */
   questions: Record<string, QuestionGrade>
 }
 

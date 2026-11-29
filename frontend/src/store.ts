@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 import type {
   Candidate, ChatMessage, CompareResponse, Criterion, Question, Round, RoundGrade,
 } from './types'
+import { ROUNDS } from './types'
 
 export type Tab = 'assistant' | 'job' | 'candidates' | 'compare' | 'interviews' | 'export'
 
@@ -24,6 +25,8 @@ interface SessionState {
   questions: Partial<Record<Round, Question[]>>
   grades: Record<string, Partial<Record<Round, RoundGrade>>>
   chat: ChatMessage[]
+  /** from the server's HR_MAX_FILES (via /api/health) */
+  maxCandidates: number
   // transient (not persisted)
   busy: Busy | null
   print: PrintTarget | null
@@ -53,6 +56,7 @@ const initial: SessionState = {
   questions: {},
   grades: {},
   chat: [],
+  maxCandidates: 10,
   busy: null,
   print: null,
 }
@@ -91,7 +95,7 @@ export const useStore = create<SessionState & Actions>()(
         return id
       },
       updateChat: (id, p) => set((s) => ({ chat: s.chat.map((m) => (m.id === id ? { ...m, ...p } : m)) })),
-      clearSession: () => set({ ...initial }),
+      clearSession: () => set((s) => ({ ...initial, maxCandidates: s.maxCandidates })),
     }),
     {
       name: 'hr-session',
@@ -102,14 +106,18 @@ export const useStore = create<SessionState & Actions>()(
   ),
 )
 
-/** Screened candidates, best first: comparison order if available, else by match %. */
-export function rankedCandidates(s: Pick<SessionState, 'candidates' | 'comparison'>): (Candidate & { rank?: number })[] {
+/**
+ * Screened candidates, best first. Uses the same rule as backend `scoring.rank_results`
+ * (match % desc, then fewer must-have gaps, then name), so the order is the same whether
+ * or not a candidate was part of a comparison. Keep the two in step.
+ */
+export function rankedCandidates(s: Pick<SessionState, 'candidates'>): (Candidate & { rank?: number })[] {
   const screened = s.candidates.filter((c) => c.result)
-  const rankOf = new Map(s.comparison?.ranking.map((r) => [r.candidate_id, r.rank]))
   const sorted = [...screened].sort((a, b) => {
-    const ra = rankOf.get(a.id), rb = rankOf.get(b.id)
-    if (ra !== undefined && rb !== undefined) return ra - rb
-    return (b.result!.match_pct - a.result!.match_pct) || (a.result!.must_have_gaps.length - b.result!.must_have_gaps.length)
+    const ra = a.result!, rb = b.result!
+    return (rb.match_pct - ra.match_pct)
+      || (ra.must_have_gaps.length - rb.must_have_gaps.length)
+      || ra.profile.name.toLowerCase().localeCompare(rb.profile.name.toLowerCase())
   })
   return sorted.map((c, i) => ({ ...c, rank: i + 1 }))
 }
@@ -120,7 +128,7 @@ export function candidateName(c: Candidate) {
 
 export function candidateStatus(c: Candidate, grades?: Partial<Record<Round, RoundGrade>>): string {
   if (!c.result) return c.screenError ? 'Screening failed' : 'Not screened'
-  for (const r of ['R1', 'R2', 'R3'] as Round[]) {
+  for (const r of ROUNDS) {
     if (grades?.[r]?.decision === 'Reject') return `Rejected after ${r}`
   }
   if (grades?.R3?.decision === 'Proceed') return 'Offer recommended'

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, AUTH_EVENT, getAccessCode, setAccessCode } from '../api'
+import { useStore } from '../store'
 import { Button, ErrorText } from './ui'
 
 export function AccessGate({ children }: { children: ReactNode }) {
@@ -11,6 +12,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
     const verify = async () => {
       try {
         const h = await api.health()
+        useStore.getState().set({ maxCandidates: h.max_files })
         if (!h.access_code_required) return setState('open')
         if (getAccessCode()) {
           await api.checkAuth()

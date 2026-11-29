@@ -3,7 +3,7 @@
 `*Out` models are what the LLM must return (their JSON schema is sent to Ollama).
 The others are API request/response models.
 """
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -19,8 +19,14 @@ class Criterion(BaseModel):
     weight: float = Field(ge=0)
 
 
+# What the model must return when it writes criteria (README: "The JD becomes 5-10 criteria").
+# Out-of-range answers fail validation, which triggers LLM.generate's one retry.
+# Criteria the user edits by hand are not bound by this (see ScreenRequest).
+LLMCriteria = Annotated[list[Criterion], Field(min_length=5, max_length=10)]
+
+
 class CriteriaOut(BaseModel):
-    criteria: list[Criterion]
+    criteria: LLMCriteria
 
 
 # ---------- Parsing ----------
@@ -43,7 +49,7 @@ class JDGenerateRequest(BaseModel):
 
 class JDGenerateOut(BaseModel):
     jd_markdown: str
-    criteria: list[Criterion]
+    criteria: LLMCriteria
 
 
 class JDAnalyzeRequest(BaseModel):
@@ -68,7 +74,7 @@ class CriterionScore(BaseModel):
     type: CriterionType = "nice"
     weight: float = 0
     score: int = Field(ge=0, le=10)
-    evidence: str
+    evidence: str = Field(min_length=1)  # every score needs a quote (or "No evidence in resume")
 
 
 class ScreenOut(BaseModel):

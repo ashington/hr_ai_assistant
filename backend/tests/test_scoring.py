@@ -16,6 +16,12 @@ def test_normalize_zero_weights_become_equal():
     assert [c.weight for c in out] == [50, 50]
 
 
+def test_normalize_keeps_weights_that_already_sum_to_100():
+    # Inside Sales JD states 35/30/15/10/10; the app must keep them exactly.
+    out = normalize_weights([C("a", w=35), C("b", w=30), C("c", w=15), C("d", w=10), C("e", w=10)])
+    assert [c.weight for c in out] == [35, 30, 15, 10, 10]
+
+
 def test_normalize_drops_duplicates_and_blanks():
     out = normalize_weights([C("Python", w=1), C("python ", w=5), C("  ", w=3)])
     assert [c.name for c in out] == ["Python"] and out[0].weight == 100
@@ -29,14 +35,14 @@ def test_align_uses_criteria_type_and_fills_missing():
 
 
 def test_match_pct_weighted():
-    scores = [CriterionScore(criterion="a", weight=75, score=10, evidence=""), CriterionScore(criterion="b", weight=25, score=0, evidence="")]
+    scores = [CriterionScore(criterion="a", weight=75, score=10, evidence="q"), CriterionScore(criterion="b", weight=25, score=0, evidence="q")]
     assert match_pct(scores) == 75.0
 
 
 def _out(scores, rec="Strong fit", name="X"):
     return ScreenOut(
         profile=CandidateProfile(name=name),
-        criterion_scores=[CriterionScore(criterion=k, score=v, evidence="") for k, v in scores.items()],
+        criterion_scores=[CriterionScore(criterion=k, score=v, evidence="q") for k, v in scores.items()],
         strengths=[], gaps=[], red_flags=[], summary="", recommendation=rec,
     )
 

@@ -10,7 +10,7 @@ from .excel import build_report
 from .llm import LLM
 from .parsing import ParseError, extract_text
 from .schemas import (
-    CompareOut, CompareRequest, CompareResponse, CriteriaOut, Criterion, ExportRequest,
+    CompareOut, CompareRequest, CompareResponse, CriteriaOut, ExportRequest,
     InterviewOut, InterviewRequest, InterviewResponse, JDAnalyzeRequest, JDGenerateOut,
     JDGenerateRequest, ParsedFile, RankedCandidate, ScreenOut, ScreenRequest, ScreenResult,
 )
@@ -23,13 +23,16 @@ def get_llm(request: Request) -> LLM:
     return request.app.state.llm
 
 
-def _criteria_block(criteria: list[Criterion]) -> str:
-    return "\n".join(f"- {c.name} ({c.type}, weight {c.weight:g}%)" for c in criteria)
-
-
 @router.get("/health")
 async def health(llm: LLM = Depends(get_llm), s: Settings = Depends(get_settings)):
-    return {"ok": True, "model": s.model, "access_code_required": bool(s.access_code), **(await llm.health())}
+    return {
+        "ok": True,
+        "model": s.model,
+        "access_code_required": bool(s.access_code),
+        "max_files": s.max_files,
+        "max_upload_mb": s.max_upload_mb,
+        **(await llm.health()),
+    }
 
 
 @router.post("/auth/check")
@@ -60,11 +63,8 @@ async def parse(files: list[UploadFile] = File(...), s: Settings = Depends(get_s
 
 @router.post("/jd/generate", response_model=JDGenerateOut)
 async def jd_generate(req: JDGenerateRequest, llm: LLM = Depends(get_llm)):
-    prompt = (
-        f"Job title: {req.title}\nSeniority: {req.level or 'not specified'}\n"
-        f"Location: {req.location or 'not specified'}\nEmployment type: {req.employment_type or 'not specified'}\n"
-        f"Key skills: {', '.join(req.key_skills) or 'not specified'}\n"
-        f"<jd>Additional notes from the hiring manager:\n{req.notes or 'none'}</jd>"
+    prompt = prompts.jd_generate_input(
+        req.title, req.level, req.location, req.employment_type, req.key_skills, req.notes
     )
     out = await llm.generate(prompts.JD_GENERATE, prompt, JDGenerateOut, task="jd_generate")
     return JDGenerateOut(jd_markdown=out.jd_markdown, criteria=normalize_weights(out.criteria))
@@ -72,7 +72,7 @@ async def jd_generate(req: JDGenerateRequest, llm: LLM = Depends(get_llm)):
 
 @router.post("/jd/analyze", response_model=CriteriaOut)
 async def jd_analyze(req: JDAnalyzeRequest, llm: LLM = Depends(get_llm)):
-    out = await llm.generate(prompts.JD_ANALYZE, f"<jd>\n{req.jd_text}\n</jd>", CriteriaOut, task="jd_analyze")
+    out = await llm.generate(prompts.JD_ANALYZE, prompts.jd_input(req.jd_text), CriteriaOut, task="jd_analyze")
     criteria = normalize_weights(out.criteria)
     if not criteria:
         raise HTTPException(502, "The model found no criteria in this job description. Add them manually.")
@@ -82,10 +82,7 @@ async def jd_analyze(req: JDAnalyzeRequest, llm: LLM = Depends(get_llm)):
 @router.post("/screen", response_model=ScreenResult)
 async def screen(req: ScreenRequest, llm: LLM = Depends(get_llm)):
     criteria = normalize_weights(req.criteria)
-    prompt = (
-        f"<jd>\n{req.jd_text}\n</jd>\n\nCriteria to score (use these exact names):\n{_criteria_block(criteria)}\n\n"
-        f"<resume>\n{req.resume_text}\n</resume>"
-    )
+    prompt = prompts.screen_input(req.jd_text, criteria, req.resume_text)
     out = await llm.generate(prompts.SCREEN, prompt, ScreenOut, task="screen")
     return build_result(out, criteria, req.candidate_id, req.filename)
 
@@ -108,7 +105,7 @@ async def compare(req: CompareRequest, llm: LLM = Depends(get_llm)):
         }
         for i, r in enumerate(ranked, 1)
     ]
-    prompt = f"<jd>\n{req.jd_text}\n</jd>\n\n<candidates>\n{json.dumps(brief, indent=1)}\n</candidates>"
+    prompt = prompts.compare_input(req.jd_text, json.dumps(brief, indent=1))
     out = await llm.generate(prompts.COMPARE, prompt, CompareOut, task="compare")
     why = {x.candidate_id: x.rationale for x in out.rationales}
     return CompareResponse(
@@ -126,7 +123,7 @@ async def compare(req: CompareRequest, llm: LLM = Depends(get_llm)):
 @router.post("/interview", response_model=InterviewResponse)
 async def interview(req: InterviewRequest, llm: LLM = Depends(get_llm)):
     system = prompts.INTERVIEW[req.round].format(count=req.count)
-    out = await llm.generate(system, f"<jd>\n{req.jd_text}\n</jd>", InterviewOut, task=f"interview_{req.round}")
+    out = await llm.generate(system, prompts.jd_input(req.jd_text), InterviewOut, task=f"interview_{req.round}")
     if not out.questions:
         raise HTTPException(502, "The model returned no questions. Try again.")
     return InterviewResponse(round=req.round, questions=out.questions[: req.count])

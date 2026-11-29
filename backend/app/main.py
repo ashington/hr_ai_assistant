@@ -34,6 +34,23 @@ def create_app() -> FastAPI:
                 return JSONResponse({"detail": "Wrong or missing access code."}, status_code=401)
         return await call_next(request)
 
+    # Reject oversized uploads before FastAPI reads the body. The per-file check in /api/parse
+    # still applies; this caps the whole request at max_files x max_upload_mb (+1 MB for form overhead).
+    max_body = (s.max_files * s.max_upload_mb + 1) * 1024 * 1024
+
+    @app.middleware("http")
+    async def upload_size(request: Request, call_next):
+        if request.method == "POST" and request.url.path == "/api/parse":
+            length = request.headers.get("content-length")
+            if length is None or not length.isdigit():
+                return JSONResponse({"detail": "Upload size unknown (missing Content-Length)."}, status_code=411)
+            if int(length) > max_body:
+                return JSONResponse(
+                    {"detail": f"Upload too large: at most {s.max_files} files of {s.max_upload_mb} MB each."},
+                    status_code=413,
+                )
+        return await call_next(request)
+
     @app.exception_handler(LLMError)
     async def llm_error(_: Request, exc: LLMError):
         return JSONResponse({"detail": str(exc)}, status_code=503)

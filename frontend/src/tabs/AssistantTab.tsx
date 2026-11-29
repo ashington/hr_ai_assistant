@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { addResumes, analyzeJd, compareCandidates, downloadExcel, errMsg, loadJdFile, screenCandidates } from '../actions'
+import { addResumes, analyzeJd, compareCandidates, downloadExcel, errMsg, loadJdFile, resetForNewJd, screenCandidates } from '../actions'
 import { Button } from '../components/ui'
 import { candidateName, rankedCandidates, useStore } from '../store'
 
@@ -12,7 +12,7 @@ interface Pending { file: File; kind: Kind }
 const guessKind = (name: string): Kind =>
   /(^|[^a-z])(jd|job|description|vacancy|opening)([^a-z]|$)/i.test(name) ? 'jd' : 'resume'
 
-const WELCOME = `Hi! Drop a **job description** and up to **10 resumes** (PDF or Word) here, or paste the JD text below, then press **Send**.
+const welcome = (max: number) => `Hi! Drop a **job description** and up to **${max} resumes** (PDF or Word) here, or paste the JD text below, then press **Send**.
 
 I'll extract the screening criteria, screen every resume, rank the candidates and give you a report you can download as Excel.`
 
@@ -55,13 +55,10 @@ export function AssistantTab() {
       if (jdFiles.length || pastedJd.length >= 50) {
         if (jdFiles.length) await loadJdFile(jdFiles[0])
         else useStore.getState().set({ jdText: pastedJd })
-        // A new JD makes earlier screening results stale: re-screen everyone against it.
-        const st = useStore.getState()
-        if (st.candidates.some((c) => c.result)) {
-          st.set({ candidates: st.candidates.map((c) => ({ ...c, result: undefined, screenError: undefined })), comparison: null })
-        }
+        resetForNewJd()
         const criteria = await analyzeJd()
-        say(`Got the job description${useStore.getState().jobTitle ? ` for **${useStore.getState().jobTitle}**` : ''}. Screening criteria:\n\n` +
+        const { jobTitle } = useStore.getState()
+        say(`Got the job description${jobTitle ? ` for **${jobTitle}**` : ''}. Screening criteria:\n\n` +
           criteria.map((c) => `- ${c.name}: ${c.type === 'must' ? 'must-have' : 'nice-to-have'}, ${c.weight}%`).join('\n') +
           '\n\nYou can adjust these in the Job tab.')
       } else if (pastedJd) {
@@ -114,7 +111,7 @@ export function AssistantTab() {
       <div className="flex-1 space-y-4 overflow-y-auto rounded-xl border border-slate-200 bg-white p-5"
         onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)}
         onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files) }}>
-        <Bubble role="assistant" text={WELCOME} />
+        <Bubble role="assistant" text={welcome(s.maxCandidates)} />
         {s.chat.map((m) => (
           <div key={m.id}>
             <Bubble role={m.role} text={m.text} />

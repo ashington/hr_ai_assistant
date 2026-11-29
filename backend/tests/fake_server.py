@@ -29,7 +29,9 @@ class KeywordLLM:
         if schema in (CriteriaOut, JDGenerateOut):
             lines = [l.strip("-• ").strip() for l in prompt.splitlines() if l.strip().startswith(("-", "•"))]
             crit = [Criterion(name=l[:40], type="must" if i < 3 else "nice", weight=30 if i < 3 else 10) for i, l in enumerate(lines[:7])]
-            crit = crit or [Criterion(name="Relevant experience", type="must", weight=60), Criterion(name="Communication", type="nice", weight=40)]
+            filler = ["Relevant experience", "Communication", "Teamwork", "Problem solving", "Ownership"]
+            names = {c.name for c in crit}
+            crit += [Criterion(name=n, type="nice", weight=10) for n in filler if n not in names][: max(0, 5 - len(crit))]
             if schema is CriteriaOut:
                 return CriteriaOut(criteria=crit)
             return JDGenerateOut(jd_markdown="## About the role\nDemo JD (fake model).\n\n## Key responsibilities\n- Do great work", criteria=crit)

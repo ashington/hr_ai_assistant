@@ -1,9 +1,8 @@
 /** Workflows shared by the tabs and the Assistant chat. All state lives in the store. */
 import { api } from './api'
 import { candidateName, candidateStatus, rankedCandidates, uid, useStore } from './store'
-import type { Criterion, JDForm, ParsedFile, Round } from './types'
+import { ROUNDS, type Criterion, type JDForm, type ParsedFile, type Question, type Round, type RoundGrade } from './types'
 
-export const MAX_CANDIDATES = 10
 const get = () => useStore.getState()
 
 async function withBusy<T>(label: string, fn: () => Promise<T>): Promise<T> {
@@ -19,11 +18,39 @@ const setBusyLabel = (label: string) => {
   if (b) get().set({ busy: { ...b, label } })
 }
 
+/**
+ * Scale weights to 100 for the Job tab's "Make total 100%" button. Same rule as backend
+ * `scoring.normalize_weights` (which re-applies it on every screen): duplicate names merged
+ * (first wins), blank names dropped, equal weights if all are zero. Keep the two in step.
+ */
 export function normalizeWeights(criteria: Criterion[]): Criterion[] {
-  const total = criteria.reduce((s, c) => s + (Number(c.weight) || 0), 0)
-  if (!criteria.length) return criteria
-  if (total <= 0) return criteria.map((c) => ({ ...c, weight: +(100 / criteria.length).toFixed(2) }))
-  return criteria.map((c) => ({ ...c, weight: +((Number(c.weight) || 0) * 100 / total).toFixed(2) }))
+  const key = (n: string) => n.toLowerCase().split(/\s+/).filter(Boolean).join(' ')
+  const seen = new Set<string>()
+  const unique = criteria.filter((c) => {
+    const k = key(c.name)
+    if (!k || seen.has(k)) return false
+    seen.add(k)
+    return true
+  })
+  if (!unique.length) return unique
+  const total = unique.reduce((s, c) => s + (Number(c.weight) || 0), 0)
+  if (total <= 0) return unique.map((c) => ({ ...c, weight: +(100 / unique.length).toFixed(2) }))
+  return unique.map((c) => ({ ...c, weight: +((Number(c.weight) || 0) * 100 / total).toFixed(2) }))
+}
+
+/**
+ * A different job description makes everything derived from the old one stale:
+ * screening results, the comparison, interview questions and interview grades.
+ * Candidates (their resumes) are kept so they can be re-screened against the new JD.
+ */
+export function resetForNewJd() {
+  const s = get()
+  s.set({
+    candidates: s.candidates.map((c) => ({ ...c, result: undefined, screenError: undefined })),
+    comparison: null,
+    questions: {},
+    grades: {},
+  })
 }
 
 export async function loadJdFile(file: File): Promise<string> {
@@ -53,8 +80,9 @@ export async function generateJd(form: JDForm) {
 
 /** Parses resumes and adds readable ones as candidates. Returns all parse results. */
 export async function addResumes(files: File[]): Promise<ParsedFile[]> {
-  const room = MAX_CANDIDATES - get().candidates.length
-  if (room <= 0) throw new Error(`You already have ${MAX_CANDIDATES} candidates. Remove some first.`)
+  const max = get().maxCandidates
+  const room = max - get().candidates.length
+  if (room <= 0) throw new Error(`You already have ${max} candidates. Remove some first.`)
   const accepted = files.slice(0, room)
   const parsed = await withBusy(`Reading ${accepted.length} resume(s)…`, () => api.parse(accepted))
   const existing = new Set(get().candidates.map((c) => c.filename))
@@ -63,7 +91,7 @@ export async function addResumes(files: File[]): Promise<ParsedFile[]> {
     .map((p) => ({ id: uid(), filename: p.filename, text: p.text }))
   get().set({ candidates: [...get().candidates, ...added] })
   const skipped: ParsedFile[] = files.slice(room).map((f) => ({
-    filename: f.name, text: '', char_count: 0, error: `Limit of ${MAX_CANDIDATES} candidates reached.`,
+    filename: f.name, text: '', char_count: 0, error: `Limit of ${max} candidates reached.`,
   }))
   const dupes: ParsedFile[] = parsed
     .filter((p) => !p.error && existing.has(p.filename))
@@ -120,6 +148,20 @@ export function exportRows() {
   return ordered.map((c) => ({ candidate: c, rank: rankOf.get(c.id), status: candidateStatus(c, s.grades[c.id]) }))
 }
 
+/**
+ * Question texts to export for one round: the current questions, then any graded question
+ * that is no longer in the list (the round was regenerated after grading). Grades are keyed
+ * by question text, so without this they would silently drop out of the interview notes.
+ */
+function gradedQuestionTexts(current: Question[], grade: RoundGrade): string[] {
+  const texts = current.map((q) => q.question)
+  const inList = new Set(texts)
+  const orphans = Object.entries(grade.questions)
+    .filter(([text, q]) => !inList.has(text) && (q.rating || q.comment))
+    .map(([text]) => text)
+  return [...texts, ...orphans]
+}
+
 export async function downloadExcel() {
   const s = get()
   const rows = exportRows()
@@ -133,14 +175,14 @@ export async function downloadExcel() {
       status,
       result: c.result ?? null,
       rounds: Object.fromEntries(
-        (['R1', 'R2', 'R3'] as Round[])
+        ROUNDS
           .filter((r) => s.grades[c.id]?.[r])
           .map((r) => {
             const g = s.grades[c.id]![r]!
             return [r, {
               overall_rating: g.overall_rating, decision: g.decision, comments: g.comments,
-              questions: (s.questions[r] ?? []).map((q) => ({
-                question: q.question, rating: g.questions[q.question]?.rating ?? null, comment: g.questions[q.question]?.comment ?? '',
+              questions: gradedQuestionTexts(s.questions[r] ?? [], g).map((text) => ({
+                question: text, rating: g.questions[text]?.rating ?? null, comment: g.questions[text]?.comment ?? '',
               })),
             }]
           }),
@@ -159,12 +201,12 @@ export async function downloadExcel() {
 
 export function rowsAsTsv() {
   const s = get()
-  const header = ['Rank', 'Name', 'Email', 'Match %', 'Recommendation', 'R1', 'R2', 'R3', 'Status']
+  const header = ['Rank', 'Name', 'Email', 'Match %', 'Recommendation', ...ROUNDS, 'Status']
   const lines = exportRows().map(({ candidate: c, rank, status }) => {
     const g = s.grades[c.id]
     const round = (r: Round) => [g?.[r]?.overall_rating, g?.[r]?.decision].filter(Boolean).join(' / ')
     return [rank ?? '', candidateName(c), c.result?.profile.email ?? '', c.result?.match_pct ?? '', c.result?.recommendation ?? '',
-      round('R1'), round('R2'), round('R3'), status].join('\t')
+      ...ROUNDS.map(round), status].join('\t')
   })
   return [header.join('\t'), ...lines].join('\n')
 }

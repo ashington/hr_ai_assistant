@@ -9,6 +9,7 @@ from typing import TypeVar
 import ollama
 from pydantic import BaseModel, ValidationError
 
+from . import prompts
 from .config import Settings
 
 log = logging.getLogger("hr.llm")
@@ -80,11 +81,7 @@ class LLM:
                     log.warning("%s: invalid model output (attempt %d): %s", task, attempt, e)
                     messages += [
                         {"role": "assistant", "content": raw[:4000]},
-                        {
-                            "role": "user",
-                            "content": "Your reply did not match the required JSON schema. "
-                            f"Error: {str(e)[:800]}. Reply again with ONLY valid JSON.",
-                        },
+                        {"role": "user", "content": prompts.RETRY_INVALID_JSON.format(error=str(e)[:800])},
                     ]
         raise LLMError(f"The AI model returned invalid output twice. Try again. ({last_err})")
 

@@ -1,12 +1,15 @@
 """Builds the downloadable candidate report."""
 import io
 from datetime import date
+from typing import get_args
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from .schemas import ExportRequest
+from .schemas import ExportRequest, Round
+
+ROUNDS: tuple[str, ...] = get_args(Round)
 
 FONT = "Arial"
 HEADER_FILL = PatternFill("solid", fgColor="1F3864")
@@ -16,10 +19,11 @@ CANDIDATE_COLUMNS = [
     ("Rank", 7), ("Name", 22), ("Email", 26), ("Phone", 16), ("Location", 16),
     ("Experience (yrs)", 11), ("Current title", 24), ("Key skills", 40), ("Match %", 9),
     ("Recommendation", 14), ("Must-have gaps", 28), ("Strengths", 45), ("Gaps", 45),
-    ("Summary", 55), ("R1 rating", 10), ("R1 decision", 10), ("R1 comments", 35),
-    ("R2 rating", 10), ("R2 decision", 10), ("R2 comments", 35),
-    ("R3 rating", 10), ("R3 decision", 10), ("R3 comments", 35), ("Status", 18), ("File", 24),
+    ("Summary", 55),
+    *[(f"{rnd} {field}", width) for rnd in ROUNDS for field, width in (("rating", 10), ("decision", 10), ("comments", 35))],
+    ("Status", 18), ("File", 24),
 ]
+_COL = {name: i for i, (name, _) in enumerate(CANDIDATE_COLUMNS, 1)}
 
 
 def _bullets(items: list[str]) -> str:
@@ -66,18 +70,18 @@ def build_report(req: ExportRequest) -> bytes:
             r.recommendation if r else "Not screened", ", ".join(r.must_have_gaps) if r else None,
             _bullets(r.strengths) if r else None, _bullets(r.gaps) if r else None, r.summary if r else None,
         ]
-        for rnd in ("R1", "R2", "R3"):
+        for rnd in ROUNDS:
             g = c.rounds.get(rnd)
             row += [g.overall_rating if g else None, g.decision if g else None, g.comments if g else None]
         row += [c.status, c.filename]
         ws.append(row)
-        ws.cell(row=ws.max_row, column=9).number_format = "0.0%"
+        ws.cell(row=ws.max_row, column=_COL["Match %"]).number_format = "0.0%"
         if r:
-            ws.cell(row=ws.max_row, column=10).fill = PatternFill("solid", fgColor=REC_FILL[r.recommendation])
+            ws.cell(row=ws.max_row, column=_COL["Recommendation"]).fill = PatternFill("solid", fgColor=REC_FILL[r.recommendation])
             for s in r.criterion_scores:
                 crit.append([name, s.criterion, s.type, s.weight / 100, s.score, s.evidence])
                 crit.cell(row=crit.max_row, column=4).number_format = "0%"
-        for rnd in ("R1", "R2", "R3"):
+        for rnd in ROUNDS:
             g = c.rounds.get(rnd)
             if g:
                 for i, q in enumerate(g.questions, 1):

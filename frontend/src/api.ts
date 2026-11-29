@@ -47,6 +47,8 @@ export interface Health {
   ok: boolean
   model: string
   access_code_required: boolean
+  max_files: number
+  max_upload_mb: number
   ollama_up: boolean
   model_available: boolean
 }

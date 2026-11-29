@@ -58,3 +58,40 @@ INTERVIEW = {
     "compensation expectations and any concerns. Expected answers describe what a well-aligned candidate says.\n"
     + _INTERVIEW_COMMON,
 }
+
+RETRY_INVALID_JSON = (
+    "Your reply did not match the required JSON schema. Error: {error}. Reply again with ONLY valid JSON."
+)
+
+
+# ---------- User-message builders (the data each task sends with its system prompt) ----------
+def _or(value: str, fallback: str = "not specified") -> str:
+    return value or fallback
+
+
+def jd_generate_input(title: str, level: str, location: str, employment_type: str, key_skills: list[str], notes: str) -> str:
+    return (
+        f"Job title: {title}\nSeniority: {_or(level)}\n"
+        f"Location: {_or(location)}\nEmployment type: {_or(employment_type)}\n"
+        f"Key skills: {_or(', '.join(key_skills))}\n"
+        f"<jd>Additional notes from the hiring manager:\n{_or(notes, 'none')}</jd>"
+    )
+
+
+def jd_input(jd_text: str) -> str:
+    return f"<jd>\n{jd_text}\n</jd>"
+
+
+def criteria_block(criteria) -> str:
+    return "\n".join(f"- {c.name} ({c.type}, weight {c.weight:g}%)" for c in criteria)
+
+
+def screen_input(jd_text: str, criteria, resume_text: str) -> str:
+    return (
+        f"{jd_input(jd_text)}\n\nCriteria to score (use these exact names):\n{criteria_block(criteria)}\n\n"
+        f"<resume>\n{resume_text}\n</resume>"
+    )
+
+
+def compare_input(jd_text: str, candidates_json: str) -> str:
+    return f"{jd_input(jd_text)}\n\n<candidates>\n{candidates_json}\n</candidates>"

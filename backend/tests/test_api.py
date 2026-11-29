@@ -23,6 +23,13 @@ def screen(client, cid, resume="NAME: Ann\n" + "x" * 60):
 def test_health(client):
     j = client.get("/api/health").json()
     assert j["ok"] and j["ollama_up"] and j["access_code_required"] is False
+    assert j["max_files"] == 10 and j["max_upload_mb"] == 5
+
+
+def test_parse_rejects_oversized_request_before_reading(client):
+    big = b"x" * (52 * 1024 * 1024)  # over 10 files x 5 MB + 1 MB
+    r = client.post("/api/parse", files=[("files", ("a.pdf", big, "application/pdf"))])
+    assert r.status_code == 413
 
 
 def test_parse_mixed_files(client):

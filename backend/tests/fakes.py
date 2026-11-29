@@ -9,6 +9,11 @@ CRITERIA = [
     Criterion(name="PostgreSQL", type="must", weight=30),
     Criterion(name="Kubernetes", type="nice", weight=30),
 ]
+# What the model returns for a JD: 5-10 criteria, as the LLM schema requires.
+JD_CRITERIA = CRITERIA + [
+    Criterion(name="AWS", type="nice", weight=10),
+    Criterion(name="Mentoring", type="nice", weight=10),
+]
 
 
 class FakeLLM:
@@ -23,9 +28,9 @@ class FakeLLM:
     async def generate(self, system, prompt, schema, *, task="llm"):
         self.calls.append((task, prompt))
         if schema is CriteriaOut:
-            return CriteriaOut(criteria=CRITERIA)
+            return CriteriaOut(criteria=JD_CRITERIA)
         if schema is JDGenerateOut:
-            return JDGenerateOut(jd_markdown="## About the role\nGreat job.", criteria=CRITERIA)
+            return JDGenerateOut(jd_markdown="## About the role\nGreat job.", criteria=JD_CRITERIA)
         if schema is ScreenOut:
             name = "Test Candidate"
             for line in prompt.splitlines():

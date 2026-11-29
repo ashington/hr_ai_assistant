@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { addResumes, MAX_CANDIDATES, printView, screenCandidates } from '../actions'
+import { addResumes, printView, screenCandidates } from '../actions'
 import { Button, Card, Empty, ErrorText, FileDrop, List, MatchCircle, PageHeader, Pill, RecBadge, ScoreBar, useAction } from '../components/ui'
 import { candidateName, candidateStatus, rankedCandidates, useStore } from '../store'
 import type { Candidate, ParsedFile } from '../types'
@@ -14,7 +14,7 @@ export function CandidatesTab() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Candidates" subtitle={`Upload up to ${MAX_CANDIDATES} resumes, screen them against the job, and download a report for each.`} />
+      <PageHeader title="Candidates" subtitle={`Upload up to ${s.maxCandidates} resumes, screen them against the job, and download a report for each.`} />
       {!ready && (
         <div className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Set up the job first: add a JD and criteria in the <button className="font-medium underline" onClick={() => s.setTab('job')}>Job tab</button>.
@@ -23,8 +23,8 @@ export function CandidatesTab() {
       <Card>
         <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-center">
           <FileDrop
-            label={`Add resumes (${s.candidates.length}/${MAX_CANDIDATES})`}
-            disabled={busy || s.candidates.length >= MAX_CANDIDATES}
+            label={`Add resumes (${s.candidates.length}/${s.maxCandidates})`}
+            disabled={busy || s.candidates.length >= s.maxCandidates}
             onFiles={(files) => run(async () => setRejected((await addResumes(files)).filter((p) => p.error)))}
           />
           <div className="flex flex-col gap-2">
