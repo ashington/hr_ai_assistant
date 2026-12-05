@@ -40,7 +40,7 @@ Install the app:
 
 ```bash
 git clone https://github.com/ashington/hr_ai_assistant.git && cd hr_ai_assistant
-cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && cp .env.example .env && cd ..
+cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && cd ..
 cd frontend && npm ci && cd ..
 ```
 
@@ -90,6 +90,8 @@ Check Tailscale's current free-plan terms before you share the link. **Upgrade p
 **Trade-offs of free hosting:** the app is down whenever the Mac is off, asleep or offline. With `HR_LLM_CONCURRENCY=2`, a third simultaneous user waits in a queue.
 
 ## 4. Configuration (`backend/.env`)
+
+Optional: the defaults below work as they are. To change one, create `backend/.env` with the lines you need (e.g. `HR_MODEL=gemma3:12b`), or set them as environment variables.
 
 | Variable | Default | Notes |
 |---|---|---|
