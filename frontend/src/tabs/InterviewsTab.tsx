@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { TYPE_LABEL } from '../criteria'
 import { generateQuestions, printView } from '../actions'
-import { Button, Card, ErrorText, PageHeader, Pill, useAction } from '../components/ui'
+import { Button, Card, ErrorText, PageHeader, Pill, RecBadge, useAction } from '../components/ui'
 import { isScore, questionCriterion, roundScore, SCORE_LABEL, SCORES } from '../interviewScore'
 import { candidateName, candidateStatus, emptyGrade, useStore } from '../store'
-import { ROUND_LABEL, ROUNDS, type Question, type Round, type Score } from '../types'
+import { ROUND_LABEL, ROUNDS, type Candidate, type Question, type Round, type Score } from '../types'
 
 /** 1-5 buttons; clicking the selected score again clears it. */
 export function ScoreButtons({ value, onChange }: { value: Score | null; onChange: (s: Score | null) => void }) {
@@ -114,25 +114,62 @@ export function InterviewsTab() {
           </>
         ) : (
           <>
-            <Card>
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="text-sm font-medium">Candidate being interviewed
-                  <select value={candidate?.id} onChange={(e) => setCid(e.target.value)} className="ml-2 rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
-                    {s.candidates.map((c) => <option key={c.id} value={c.id}>{candidateName(c)}</option>)}
-                  </select>
-                </label>
-                {candidate && <Pill>{candidateStatus(candidate, s.grades[candidate.id])}</Pill>}
-                <span className="text-sm text-slate-500">{rated}/{questions.length} questions rated</span>
-                <div className="ml-auto flex gap-2">
-                  <Button variant="secondary" onClick={() => printView({ kind: 'interview', round, candidateId: candidate!.id })}>PDF scorecard</Button>
-                </div>
-              </div>
-            </Card>
+            <CandidateContext candidate={candidate!} round={round} rated={rated} total={questions.length} onSwitch={setCid} />
             <QuestionList questions={questions} round={round} candidateId={candidate!.id} />
             <RoundVerdict round={round} candidateId={candidate!.id} />
           </>
         )
       )}
+    </div>
+  )
+}
+
+/**
+ * Who is being interviewed, in which round: stays at the top while scrolling through the questions.
+ * Switching candidates is a separate control, and the bar briefly highlights and announces the
+ * change so ratings aren't entered for the wrong person.
+ */
+function CandidateContext({ candidate, round, rated, total, onSwitch }: {
+  candidate: Candidate; round: Round; rated: number; total: number; onSwitch: (id: string) => void
+}) {
+  const { candidates, grades } = useStore()
+  const [changed, setChanged] = useState(false)
+  const name = candidateName(candidate)
+  const r = candidate.result
+  useEffect(() => {
+    if (!changed) return
+    const t = setTimeout(() => setChanged(false), 2500)
+    return () => clearTimeout(t)
+  }, [changed])
+  const details = [r?.profile.current_title, r?.profile.total_experience_years != null && `${r.profile.total_experience_years} yrs experience`].filter(Boolean) as string[]
+  return (
+    <div className={`sticky top-0 z-10 -mx-1 rounded-xl border bg-white/95 px-4 py-3 shadow-sm backdrop-blur transition-colors duration-500 ${changed ? 'border-indigo-400 ring-2 ring-indigo-200' : 'border-slate-200'}`}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-64">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h2 className="min-w-0 text-lg font-semibold text-slate-900 wrap-anywhere">{name}</h2>
+            <span className="rounded-md bg-indigo-600 px-2 py-0.5 text-xs font-semibold text-white">{ROUND_LABEL[round]}</span>
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+            {details.map((d) => <span key={d}>{d}</span>)}
+            {r && <span className="inline-flex items-center gap-1.5"><span className="tabular-nums">{Math.round(r.match_pct)}% match</span><RecBadge rec={r.recommendation} /></span>}
+            <Pill>{candidateStatus(candidate, grades[candidate.id])}</Pill>
+            <span className={`font-medium tabular-nums ${rated === total ? 'text-emerald-700' : 'text-slate-600'}`}>{rated}/{total} rated</span>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="text-xs font-medium text-slate-500">Switch candidate
+            <select value={candidate.id} onChange={(e) => { onSwitch(e.target.value); setChanged(true) }}
+              className="ml-2 max-w-48 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800">
+              {candidates.map((c) => <option key={c.id} value={c.id}>{candidateName(c)}</option>)}
+            </select>
+          </label>
+          <Button variant="secondary" onClick={() => printView({ kind: 'interview', round, candidateId: candidate.id })}>PDF scorecard</Button>
+        </div>
+      </div>
+      <p aria-live="polite" className={`text-xs font-medium text-indigo-700 ${changed ? 'mt-2' : 'sr-only'}`}>
+        {changed && `Now scoring ${name}. The ratings and notes below are ${name}'s.`}
+      </p>
     </div>
   )
 }
@@ -188,7 +225,7 @@ function QuestionItem({ q, n, round, candidateId, open, onToggle, onPrev, onNext
   const crit = questionCriterion(q, criteria)
   const score = isScore(g?.score) ? g.score : null
   return (
-    <section id={`q-${round}-${n - 1}`} className={`scroll-mt-4 rounded-xl border bg-white shadow-sm ${open ? 'border-indigo-200' : 'border-slate-200'}`}>
+    <section id={`q-${round}-${n - 1}`} className={`scroll-mt-32 rounded-xl border bg-white shadow-sm ${open ? 'border-indigo-200' : 'border-slate-200'}`}>
       <button className="flex w-full items-start gap-3 px-5 py-4 text-left" onClick={onToggle} aria-expanded={open}>
         <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${open ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-700'}`}>{n}</span>
         <span className="min-w-0 flex-1">
