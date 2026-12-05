@@ -4,6 +4,7 @@ import json
 
 import pytest
 from docx import Document
+from docx.oxml.ns import qn
 from pydantic import ValidationError
 
 from app.config import Settings
@@ -183,3 +184,17 @@ def test_docx_endpoint(client):
     assert r.status_code == 200 and 'filename="Data_Scientist_ML.docx"' in r.headers["content-disposition"]
     assert _paras(r.content)[0][1] == "Data Scientist"
     assert client.post("/api/jd/docx", json={"markdown": ""}).status_code == 422
+
+
+def test_docx_matches_the_preview_look():
+    doc = Document(io.BytesIO(markdown_to_docx(SPEC_MARKDOWN + "\n## Notes\n\n" + EMPTY_SECTION + "\n")))
+    st = doc.styles
+    assert st["Title"].font.bold and st["Title"].font.size.pt == 22
+    assert st["Heading 1"].font.bold and st["Heading 1"].font.color.rgb == st["Title"].font.color.rgb
+    for name in ("Normal", "Title", "Heading 1", "Heading 2"):
+        assert st[name].font.name == "Calibri"
+        assert st[name].element.rPr.find(qn("w:rFonts")).get(qn("w:asciiTheme")) is None  # no theme font override
+    assert st["Heading 1"].element.pPr.find(qn("w:pBdr")) is not None  # rule under section headings
+    assert st["Title"].element.pPr.find(qn("w:pBdr")) is None
+    placeholder = next(p for p in doc.paragraphs if "hiring team" in p.text).runs[0]
+    assert placeholder.italic and str(placeholder.font.color.rgb) == "64748B"

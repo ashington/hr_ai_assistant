@@ -78,7 +78,7 @@ function RoleDetails() {
     if (confirmReplace()) run(generateJd)
   }
   return (
-    <Card className={stepCard(next)} title={<StepTitle n={1} title="Role details" hint="Only the facts you enter here are used." done={!!jdText.trim()} next={next} />}>
+    <Card className={`lg:sticky lg:top-6 ${stepCard(next)}`} title={<StepTitle n={1} title="Role details" hint="Only the facts you enter here are used." done={!!jdText.trim()} next={next} />}>
       {jdText.trim() && !jdGenerated && (
         <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
           The current job description was added in the Assistant, so it wasn't generated from these details. Generating replaces it.
@@ -151,12 +151,20 @@ function JdPreview() {
         </span>
       }
       actions={has && (
-        <>
-          <Button variant="secondary" onClick={() => setEditing(!editing)} aria-pressed={editing}>{editing ? 'Done editing' : 'Edit'}</Button>
-          <Button variant="ghost" onClick={copy}>{copied ? 'Copied ✓' : 'Copy'}</Button>
-          <Button variant="ghost" disabled={busy} onClick={() => run(downloadJdDocx)}>DOCX</Button>
-          <Button variant="ghost" onClick={() => printView({ kind: 'jd' })} title="Opens the print dialog: choose “Save as PDF”">PDF</Button>
-        </>
+        // One toolbar for everything you can do with this document.
+        <div role="toolbar" aria-label="Job description actions" className="inline-flex divide-x divide-slate-200 overflow-hidden rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 shadow-sm">
+          {[
+            { id: 'edit', label: editing ? 'Done editing' : '✎ Edit', onClick: () => setEditing(!editing), pressed: editing },
+            { id: 'copy', label: copied ? 'Copied ✓' : 'Copy JD', onClick: copy },
+            { id: 'docx', label: 'DOCX', onClick: () => run(downloadJdDocx), disabled: busy, title: 'Download as a Word document' },
+            { id: 'pdf', label: 'PDF', onClick: () => printView({ kind: 'jd' }), title: 'Opens the print dialog: choose “Save as PDF”' },
+          ].map((b) => (
+            <button key={b.id} type="button" onClick={b.onClick} disabled={b.disabled} title={b.title}
+              aria-pressed={b.pressed} className={`px-3 py-1.5 hover:bg-slate-50 disabled:text-slate-300 ${b.pressed ? 'bg-indigo-50 text-indigo-700' : ''}`}>
+              {b.label}
+            </button>
+          ))}
+        </div>
       )}
     >
       <span className="sr-only" role="status">{copied ? 'Job description copied to the clipboard' : ''}</span>
@@ -173,8 +181,11 @@ function JdPreview() {
                 className={`${input} mt-1 font-mono text-xs leading-relaxed`} />
             </label>
           )}
-          <div className="max-h-[70vh] overflow-auto rounded-lg border border-slate-200 bg-white px-6 py-5 sm:px-8">
-            <JdDocument markdown={jdText} />
+          {/* Shown as a page, full length (the page scrolls, not a box inside it), as it will look when shared. */}
+          <div className="rounded-lg bg-slate-100 p-2 sm:p-6">
+            <div className="mx-auto max-w-3xl rounded-md border border-slate-200 bg-white px-5 py-7 shadow-sm sm:px-12 sm:py-10">
+              <JdDocument markdown={jdText} />
+            </div>
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <Button variant="secondary" disabled={busy || !s.jdInputs.title.trim()} onClick={() => confirmReplace() && run(generateJd)}
