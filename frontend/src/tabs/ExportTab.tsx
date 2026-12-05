@@ -84,11 +84,12 @@ export function ExportTab() {
           <p className="mt-0.5 text-sm text-slate-500">
             {rows.length} candidate{rows.length > 1 ? 's' : ''} in ranking order, unscreened last. The Excel file adds contact details, criteria scores with evidence, and interview notes.
           </p>
+          <p className="mt-1 text-xs text-slate-400 lg:hidden">Scroll the table sideways to see interview rounds and status.</p>
         </div>
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
           <table className="w-full min-w-[56rem] text-sm">
             <thead className="bg-slate-50"><tr className="text-left text-xs font-medium text-slate-500">
-              <th className="px-3 py-2 font-medium">Candidate</th>
+              <th className="sticky left-0 z-[1] bg-slate-50 px-3 py-2 font-medium">Candidate</th>
               <th className="px-3 py-2 text-right font-medium">Rank</th>
               <th className="px-3 py-2 text-right font-medium">Match</th>
               <th className="px-3 py-2 font-medium">Verdict</th>
@@ -98,7 +99,7 @@ export function ExportTab() {
             <tbody>
               {rows.map(({ candidate: c, rank, status }) => (
                 <tr key={c.id} className="border-t border-slate-100 align-top">
-                  <td className="px-3 py-2.5">
+                  <td className="sticky left-0 z-[1] max-w-44 bg-white px-3 py-2.5 shadow-[1px_0_0_var(--color-slate-100)] md:max-w-none">
                     <div className="font-medium text-slate-900 wrap-anywhere">{candidateName(c)}</div>
                     {c.result?.profile.current_title && <div className="text-xs text-slate-500 wrap-break-word">{c.result.profile.current_title}</div>}
                   </td>

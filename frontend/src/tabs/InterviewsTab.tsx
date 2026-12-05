@@ -9,14 +9,14 @@ import { ROUND_LABEL, ROUNDS, type Candidate, type Question, type Round, type Sc
 /** 1-5 buttons; clicking the selected score again clears it. */
 export function ScoreButtons({ value, onChange }: { value: Score | null; onChange: (s: Score | null) => void }) {
   return (
-    <div className="inline-flex items-center gap-1" role="radiogroup" aria-label="Score">
+    <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label="Score">
       {SCORES.map((n) => (
         <button key={n} role="radio" aria-checked={value === n} title={`${n} – ${SCORE_LABEL[n]}`} onClick={() => onChange(value === n ? null : n)}
           className={`h-9 w-9 rounded-lg border text-sm font-semibold ${value === n ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}>
           {n}
         </button>
       ))}
-      <span className="ml-2 w-36 text-xs text-slate-500">{value ? SCORE_LABEL[value] : 'Not rated'}</span>
+      <span className="ml-2 text-xs text-slate-500 sm:w-36">{value ? SCORE_LABEL[value] : 'Not rated'}</span>
     </div>
   )
 }
@@ -144,28 +144,29 @@ function CandidateContext({ candidate, round, rated, total, onSwitch }: {
   }, [changed])
   const details = [r?.profile.current_title, r?.profile.total_experience_years != null && `${r.profile.total_experience_years} yrs experience`].filter(Boolean) as string[]
   return (
-    <div className={`sticky top-0 z-10 -mx-1 rounded-xl border bg-white/95 px-4 py-3 shadow-sm backdrop-blur transition-colors duration-500 ${changed ? 'border-indigo-400 ring-2 ring-indigo-200' : 'border-slate-200'}`}>
+    <div className={`sticky top-0 z-10 -mx-1 rounded-xl border bg-white/95 px-3 py-2 sm:px-4 sm:py-3 shadow-sm backdrop-blur transition-colors duration-500 ${changed ? 'border-indigo-400 ring-2 ring-indigo-200' : 'border-slate-200'}`}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1 basis-64">
+        <div className="min-w-0 flex-1 sm:basis-64">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h2 className="min-w-0 text-lg font-semibold text-slate-900 wrap-anywhere">{name}</h2>
+            <h2 className="min-w-0 text-base font-semibold text-slate-900 wrap-anywhere sm:text-lg">{name}</h2>
             <span className="rounded-md bg-indigo-600 px-2 py-0.5 text-xs font-semibold text-white">{ROUND_LABEL[round]}</span>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
-            {details.map((d) => <span key={d}>{d}</span>)}
+            {details.map((d) => <span key={d} className="hidden sm:inline">{d}</span>)}
             {r && <span className="inline-flex items-center gap-1.5"><span className="tabular-nums">{Math.round(r.match_pct)}% match</span><RecBadge rec={r.recommendation} /></span>}
             <StatusBadge status={candidateStatus(candidate, grades[candidate.id])} />
             <span className={`font-medium tabular-nums ${rated === total ? 'text-emerald-700' : 'text-slate-600'}`}>{rated}/{total} rated</span>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="text-xs font-medium text-slate-500">Switch candidate
-            <select value={candidate.id} onChange={(e) => { onSwitch(e.target.value); setChanged(true) }}
-              className="ml-2 max-w-48 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800">
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          <label className="flex min-w-0 flex-1 items-center text-xs font-medium text-slate-500 sm:flex-none">
+            <span className="sr-only sm:not-sr-only sm:mr-2">Switch candidate</span>
+            <select value={candidate.id} onChange={(e) => { onSwitch(e.target.value); setChanged(true) }} aria-label="Switch candidate"
+              className="h-8 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-800 sm:h-9 sm:max-w-48">
               {candidates.map((c) => <option key={c.id} value={c.id}>{candidateName(c)}</option>)}
             </select>
           </label>
-          <Button variant="secondary" onClick={() => printView({ kind: 'interview', round, candidateId: candidate.id })}>PDF scorecard</Button>
+          <Button variant="secondary" className="max-sm:h-8 max-sm:px-2.5 max-sm:text-xs" onClick={() => printView({ kind: 'interview', round, candidateId: candidate.id })}>PDF scorecard</Button>
         </div>
       </div>
       <p aria-live="polite" className={`text-xs font-medium text-indigo-700 ${changed ? 'mt-2' : 'sr-only'}`}>
@@ -274,7 +275,7 @@ function QuestionItem({ q, n, round, candidateId, open, onToggle, onPrev, onNext
           )}
           <div className="flex items-center justify-between gap-2">
             <Button variant="ghost" disabled={!onPrev} onClick={onPrev}>← Previous</Button>
-            <span className="text-xs text-slate-400">Question {n}</span>
+            <span className="hidden text-xs text-slate-400 sm:inline">Question {n}</span>
             <Button variant="ghost" disabled={!onNext} onClick={onNext}>Next question →</Button>
           </div>
         </div>

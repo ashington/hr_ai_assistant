@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { AccessGate } from './components/AccessGate'
 import { PrintRoot } from './components/PrintRoot'
 import { BusyBar, HealthBanner } from './components/StatusBar'
@@ -33,6 +34,11 @@ export default function App() {
 function Shell() {
   const { tab, setTab, clearSession, candidates, criteria, jobTitle, busy } = useStore()
   const View = VIEWS[tab]
+  // On phones the tab row scrolls sideways: keep the current tab in view.
+  const nav = useRef<HTMLElement>(null)
+  useEffect(() => {
+    nav.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [tab])
   const counts: Partial<Record<Tab, string>> = {
     job: criteria.length ? `${criteria.length} criteria` : '',
     candidates: candidates.length ? String(candidates.length) : '',
@@ -46,9 +52,9 @@ function Shell() {
             <div className="text-lg font-semibold text-indigo-700">HR AI Assistant</div>
             <div className="truncate text-xs text-slate-500">{jobTitle || 'No job set up yet'}</div>
           </div>
-          <nav className="flex gap-1 overflow-x-auto px-3 pb-2 md:block md:flex-1 md:space-y-0.5 md:pb-0">
+          <nav ref={nav} aria-label="Sections" className="flex gap-1 overflow-x-auto px-3 pb-2 md:block md:flex-1 md:space-y-0.5 md:pb-0">
             {TABS.map((t) => (
-              <button key={t.id} onClick={() => setTab(t.id)}
+              <button key={t.id} onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}
                 className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm font-medium md:w-full md:gap-3 ${tab === t.id ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-50'}`}>
                 <span>{t.icon}</span><span className="flex-1">{t.label}</span>
                 {counts[t.id] && <span className="text-xs font-normal text-slate-400">{counts[t.id]}</span>}
