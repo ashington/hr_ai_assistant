@@ -32,6 +32,8 @@ interface SessionState {
   chat: ChatMessage[]
   /** from the server's HR_MAX_FILES (via /api/health) */
   maxCandidates: number
+  /** from the server's HR_MAX_UPLOAD_MB (via /api/health) */
+  maxUploadMb: number
   // transient (not persisted)
   busy: Busy | null
   print: PrintTarget | null
@@ -68,6 +70,7 @@ const initial: SessionState = {
   grades: {},
   chat: [],
   maxCandidates: 10,
+  maxUploadMb: 5,
   busy: null,
   print: null,
 }
@@ -110,7 +113,7 @@ export const useStore = create<SessionState & Actions>()(
         return id
       },
       updateChat: (id, p) => set((s) => ({ chat: s.chat.map((m) => (m.id === id ? { ...m, ...p } : m)) })),
-      clearSession: () => set((s) => ({ ...initial, maxCandidates: s.maxCandidates })),
+      clearSession: () => set((s) => ({ ...initial, maxCandidates: s.maxCandidates, maxUploadMb: s.maxUploadMb })),
     }),
     {
       name: 'hr-session',

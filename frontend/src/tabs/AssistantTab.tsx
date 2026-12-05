@@ -12,9 +12,6 @@ interface Pending { file: File; kind: Kind }
 const guessKind = (name: string): Kind =>
   /(^|[^a-z])(jd|job|description|vacancy|opening)([^a-z]|$)/i.test(name) ? 'jd' : 'resume'
 
-const welcome = (max: number) => `Hi! Drop a **job description** and up to **${max} resumes** (PDF or Word) here, or paste the JD text below, then press **Send**.
-
-I'll extract the screening criteria, screen every resume, rank the candidates and give you a report you can download as Excel.`
 
 export function AssistantTab() {
   const s = useStore()
@@ -127,7 +124,11 @@ export function AssistantTab() {
         onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files) }}>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className={`${COLUMN} space-y-5 py-6`}>
-            <Bubble role="assistant" text={welcome(s.maxCandidates)} />
+            {/* Until the first message, a short intro and where to start; after that, only the conversation. */}
+            {!s.chat.length && (
+              <Welcome jobTitle={s.criteria.length ? s.jobTitle || 'this job' : ''} criteria={s.criteria.length} busy={!!s.busy}
+                onAttach={() => fileInput.current?.click()} onPaste={() => input.current?.focus()} onWriteJd={() => s.setTab('job')} />
+            )}
             {s.chat.map((m) => (
               <div key={m.id}>
                 <Bubble role={m.role} text={m.text} />
@@ -168,7 +169,7 @@ export function AssistantTab() {
                 </div>
               )}
               <textarea ref={input} value={text} onChange={(e) => setText(e.target.value)} rows={2} aria-label="Message"
-                placeholder="Paste a job description, or attach a JD and resumes"
+                placeholder={s.criteria.length ? 'Attach resumes to screen, or paste a new job description' : 'Paste a job description, or attach a JD and resumes'}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
                 className="block w-full resize-none rounded-xl bg-transparent px-3 py-2.5 text-sm outline-none" />
               <div className="flex items-center gap-2 px-2 pb-2">
@@ -178,10 +179,64 @@ export function AssistantTab() {
                 <Button onClick={send} disabled={!!s.busy || (!pending.length && !text.trim())}>Send</Button>
               </div>
             </div>
-            {pending.length > 0 && <p className="mt-1.5 text-xs text-slate-500">Check each file is marked correctly as a job description or a resume.</p>}
+            <p className="mt-1.5 text-xs text-slate-500">
+              {pending.length > 0
+                ? 'Check each file is marked correctly as a job description or a resume.'
+                : `PDF or Word (.docx) with selectable text (scanned PDFs can't be read) · 1 job description and up to ${s.maxCandidates} resumes · ${s.maxUploadMb} MB per file`}
+            </p>
           </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** First-run intro: what the Assistant does and one clear place to start. Gone after the first message. */
+function Welcome({ jobTitle, criteria, busy, onAttach, onPaste, onWriteJd }: {
+  jobTitle: string; criteria: number; busy: boolean; onAttach: () => void; onPaste: () => void; onWriteJd: () => void
+}) {
+  const steps = [
+    ['📄', 'Criteria', 'Turns the job description into weighted must-have and nice-to-have criteria'],
+    ['👥', 'Screening', 'Scores every resume against them, with an evidence quote for each score'],
+    ['📊', 'Ranking', 'Ranks candidates with reasons why each fits or not'],
+    ['🎯', 'Next steps', 'Interview questions per round and an Excel report'],
+  ]
+  return (
+    <div className="mx-auto max-w-3xl py-4 text-center">
+      <h2 className="text-lg font-semibold text-slate-900">Screen candidates for a role in one step</h2>
+      <p className="mt-1 text-sm text-slate-600">Send a job description and resumes. I'll handle the steps below and report back here.</p>
+      <div className="mt-4 rounded-lg bg-indigo-50 p-4">
+        <div className="text-xs font-semibold uppercase tracking-wide text-indigo-700">Start here</div>
+        {jobTitle ? (
+          <>
+            <p className="mt-1 text-sm text-indigo-950"><b>{jobTitle}</b> is set up with {criteria} criteria. Add resumes to screen them.</p>
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              <Button onClick={onAttach} disabled={busy}>📎 Attach resumes</Button>
+              <Button variant="secondary" onClick={onPaste}>Use a different job description</Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="mt-1 text-sm text-indigo-950">Attach the job description and resumes together, or paste the job description first.</p>
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              <Button onClick={onAttach} disabled={busy}>📎 Attach JD and resumes</Button>
+              <Button variant="secondary" onClick={onPaste}>Paste a job description</Button>
+              <Button variant="ghost" onClick={onWriteJd}>No JD yet? Write one</Button>
+            </div>
+          </>
+        )}
+      </div>
+      <ol className="mt-5 grid gap-3 text-left sm:grid-cols-2" aria-label="What happens next">
+        {steps.map(([icon, title, text], i) => (
+          <li key={title} className="flex gap-3 rounded-lg border border-slate-200 p-3">
+            <span aria-hidden className="text-lg leading-6">{icon}</span>
+            <div className="min-w-0 text-sm">
+              <div className="font-medium text-slate-900">{i + 1}. {title}</div>
+              <div className="text-slate-600">{text}</div>
+            </div>
+          </li>
+        ))}
+      </ol>
     </div>
   )
 }

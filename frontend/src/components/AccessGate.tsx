@@ -12,7 +12,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
     const verify = async () => {
       try {
         const h = await api.health()
-        useStore.getState().set({ maxCandidates: h.max_files })
+        useStore.getState().set({ maxCandidates: h.max_files, maxUploadMb: h.max_upload_mb })
         if (!h.access_code_required) return setState('open')
         if (getAccessCode()) {
           await api.checkAuth()
