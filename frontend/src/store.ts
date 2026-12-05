@@ -167,6 +167,7 @@ export function candidateStatus(c: Candidate, grades?: Partial<Record<Round, Rou
   if (grades?.R3?.decision === 'Proceed') return 'Offer recommended'
   if (grades?.R2?.decision === 'Proceed') return 'Proceed to R3'
   if (grades?.R1?.decision === 'Proceed') return 'Proceed to R2'
-  if (c.result.recommendation === 'Not a fit') return 'Screened: not a fit'
-  return 'Screened: interview pending'
+  // The verdict is shown on its own, so the process status doesn't repeat it.
+  if (c.result.recommendation === 'Not a fit') return 'Screened'
+  return 'Interview pending'
 }

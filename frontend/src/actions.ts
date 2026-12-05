@@ -262,7 +262,7 @@ export async function downloadExcel() {
 }
 
 export function rowsAsTsv() {
-  const header = ['Rank', 'Name', 'Email', 'Match %', 'Recommendation', ...ROUNDS, 'Status']
+  const header = ['Rank', 'Name', 'Email', 'Match %', 'Verdict', ...ROUNDS, 'Status']
   const lines = exportRows().map(({ candidate: c, rank, status }) => {
     const round = (r: Round) => roundSummary(c.id, r).join(' / ')
     return [rank ?? '', candidateName(c), c.result?.profile.email ?? '', c.result?.match_pct ?? '', c.result?.recommendation ?? '',

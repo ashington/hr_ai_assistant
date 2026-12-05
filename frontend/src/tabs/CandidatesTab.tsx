@@ -1,7 +1,7 @@
 import { TYPE_LABEL } from '../criteria'
 import { useState } from 'react'
 import { addResumes, printView, screenCandidates } from '../actions'
-import { Button, Card, Empty, ErrorText, FileDrop, List, PageHeader, PCT_COLOR, Pill, RecBadge, ScoreBar, useAction } from '../components/ui'
+import { Button, Card, Empty, ErrorText, FileDrop, List, PageHeader, PCT_COLOR, Pill, RecBadge, ScoreBar, StatusBadge, useAction } from '../components/ui'
 import { candidateName, candidateStatus, rankedCandidates, useStore } from '../store'
 import type { Candidate, ParsedFile } from '../types'
 
@@ -83,11 +83,12 @@ function CandidateCard({ c }: { c: Candidate & { rank?: number } }) {
             <h3 className="min-w-0 text-base font-semibold text-slate-900 wrap-anywhere">{name}</h3>
             {r && <RecBadge rec={r.recommendation} />}
           </div>
-          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-500">
-            {[...details, status].map((d, i) => (
-              <span key={i} className={`wrap-break-word ${d === status ? 'text-slate-600' : ''}`}>{i > 0 && <span aria-hidden className="mr-1.5 text-slate-300">·</span>}{d}</span>
+          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-500">
+            {details.map((d, i) => (
+              <span key={i} className="wrap-break-word">{i > 0 && <span aria-hidden className="mr-1.5 text-slate-300">·</span>}{d}</span>
             ))}
-          </p>
+            <span className={details.length ? 'ml-1' : ''}><StatusBadge status={status} /></span>
+          </div>
           {r && r.must_have_gaps.length > 0 && <MustHaveGaps gaps={r.must_have_gaps} scores={r.criterion_scores} />}
           {c.screenError && <div className="mt-2 text-xs text-rose-600 wrap-break-word">Screening failed: {c.screenError}</div>}
         </div>

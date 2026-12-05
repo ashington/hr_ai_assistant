@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { downloadExcel, exportRows, printView, rowsAsTsv } from '../actions'
-import { Button, Card, Empty, ErrorText, PageHeader, Pill, RecBadge, useAction } from '../components/ui'
+import { Button, Card, Empty, ErrorText, PageHeader, Pill, RecBadge, StatusBadge, useAction } from '../components/ui'
 import { roundScore } from '../interviewScore'
 import { candidateName, useStore } from '../store'
 import { ROUND_LABEL, ROUNDS, type Round } from '../types'
@@ -107,7 +107,7 @@ export function ExportTab() {
                   <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{c.result ? `${Math.round(c.result.match_pct)}%` : '—'}</td>
                   <td className="px-3 py-2.5">{c.result ? <RecBadge rec={c.result.recommendation} /> : <span className="text-slate-400">—</span>}</td>
                   {ROUNDS.map((r) => <td key={r} className="px-3 py-2.5"><RoundCell candidateId={c.id} round={r} /></td>)}
-                  <td className="px-3 py-2.5 text-xs text-slate-600">{status}</td>
+                  <td className="px-3 py-2.5"><StatusBadge status={status} /></td>
                 </tr>
               ))}
             </tbody>

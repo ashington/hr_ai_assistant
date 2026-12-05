@@ -58,6 +58,24 @@ export function RecBadge({ rec }: { rec: Recommendation }) {
 }
 
 /** `wrap`: long text breaks onto more lines instead of overflowing (for user/model text such as skills). */
+/**
+ * A process status (from store.candidateStatus): square-cornered with a dot, so it never looks
+ * like a verdict (Strong / Possible / Not a fit), which is a filled, rounded pill.
+ */
+export function StatusBadge({ status }: { status: string }) {
+  const tone = status === 'Not screened' ? 'border-dashed border-slate-300 text-slate-500 [&>i]:bg-slate-300'
+    : status === 'Screening failed' || status.startsWith('Rejected') ? 'border-rose-200 text-rose-700 [&>i]:bg-rose-500'
+    : status === 'Offer recommended' ? 'border-emerald-200 text-emerald-700 [&>i]:bg-emerald-500'
+    : status.startsWith('Proceed') ? 'border-indigo-200 text-indigo-700 [&>i]:bg-indigo-500'
+    : status === 'Interview pending' ? 'border-sky-200 text-sky-700 [&>i]:bg-sky-500'
+    : 'border-slate-200 text-slate-600 [&>i]:bg-slate-400'
+  return (
+    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border bg-white px-2 py-0.5 text-xs font-medium ${tone}`}>
+      <i aria-hidden className="h-1.5 w-1.5 rounded-full" />{status}
+    </span>
+  )
+}
+
 export function Pill({ children, tone = 'slate', wrap = false }: { children: ReactNode; tone?: 'slate' | 'indigo' | 'rose' | 'emerald' | 'amber'; wrap?: boolean }) {
   const tones = {
     slate: 'bg-slate-100 text-slate-700', indigo: 'bg-indigo-100 text-indigo-800', rose: 'bg-rose-100 text-rose-800',

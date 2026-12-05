@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { TYPE_LABEL } from '../criteria'
 import { generateQuestions, printView } from '../actions'
-import { Button, Card, ErrorText, PageHeader, Pill, RecBadge, useAction } from '../components/ui'
+import { Button, Card, ErrorText, PageHeader, Pill, RecBadge, StatusBadge, useAction } from '../components/ui'
 import { isScore, questionCriterion, roundScore, SCORE_LABEL, SCORES } from '../interviewScore'
 import { candidateName, candidateStatus, emptyGrade, useStore } from '../store'
 import { ROUND_LABEL, ROUNDS, type Candidate, type Question, type Round, type Score } from '../types'
@@ -153,7 +153,7 @@ function CandidateContext({ candidate, round, rated, total, onSwitch }: {
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
             {details.map((d) => <span key={d}>{d}</span>)}
             {r && <span className="inline-flex items-center gap-1.5"><span className="tabular-nums">{Math.round(r.match_pct)}% match</span><RecBadge rec={r.recommendation} /></span>}
-            <Pill>{candidateStatus(candidate, grades[candidate.id])}</Pill>
+            <StatusBadge status={candidateStatus(candidate, grades[candidate.id])} />
             <span className={`font-medium tabular-nums ${rated === total ? 'text-emerald-700' : 'text-slate-600'}`}>{rated}/{total} rated</span>
           </div>
         </div>
