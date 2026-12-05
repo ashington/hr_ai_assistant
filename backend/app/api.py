@@ -1,4 +1,5 @@
 import json
+import re
 import time
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
@@ -7,12 +8,13 @@ from fastapi.responses import Response
 from . import prompts
 from .config import Settings, get_settings
 from .excel import build_report
+from .jd import markdown_to_docx, render_markdown
 from .llm import LLM
 from .parsing import ParseError, extract_text
 from .schemas import (
     CompareOut, CompareRequest, CompareResponse, CriteriaOut, ExportRequest,
-    InterviewOut, InterviewRequest, InterviewResponse, JDAnalyzeRequest, JDGenerateOut,
-    JDGenerateRequest, ParsedFile, RankedCandidate, ScreenOut, ScreenRequest, ScreenResult,
+    InterviewOut, InterviewRequest, InterviewResponse, JDAnalyzeRequest, JDContent, JDDocxRequest,
+    JDGenerateRequest, JDGenerateResponse, ParsedFile, RankedCandidate, ScreenOut, ScreenRequest, ScreenResult,
 )
 from .scoring import build_result, map_questions, normalize_weights, rank_results
 
@@ -61,13 +63,30 @@ async def parse(files: list[UploadFile] = File(...), s: Settings = Depends(get_s
     return out
 
 
-@router.post("/jd/generate", response_model=JDGenerateOut)
+@router.post("/jd/generate", response_model=JDGenerateResponse)
 async def jd_generate(req: JDGenerateRequest, llm: LLM = Depends(get_llm)):
+    """JD content only (criteria come from /jd/analyze). Temperature 0 and a fixed seed make the
+    same inputs give the same JD; Python, not the model, does all the formatting."""
     prompt = prompts.jd_generate_input(
         req.title, req.level, req.location, req.employment_type, req.key_skills, req.notes
     )
-    out = await llm.generate(prompts.JD_GENERATE, prompt, JDGenerateOut, task="jd_generate")
-    return JDGenerateOut(jd_markdown=out.jd_markdown, criteria=normalize_weights(out.criteria))
+    out = await llm.generate(prompts.JD_GENERATE, prompt, JDContent, task="jd_generate", temperature=0, seed=0)
+    out = out.model_copy(update={"job_title": req.title.strip()})  # the title the user typed, never a model rewrite
+    return JDGenerateResponse(
+        job_description=out, jd_markdown=render_markdown(out),
+        prompt_version=prompts.JD_PROMPT_VERSION, model=await llm.model_id(),
+    )
+
+
+@router.post("/jd/docx")
+async def jd_docx(req: JDDocxRequest):
+    """Word version of the JD Markdown the user sees (including their edits)."""
+    safe = re.sub(r"[^\w-]+", "_", req.title).strip("_")[:60] or "job_description"
+    return Response(
+        content=markdown_to_docx(req.markdown, req.title),
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Content-Disposition": f'attachment; filename="{safe}.docx"'},
+    )
 
 
 @router.post("/jd/analyze", response_model=CriteriaOut)

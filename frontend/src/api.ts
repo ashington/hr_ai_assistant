@@ -1,5 +1,5 @@
 import type {
-  CompareResponse, Criterion, JDForm, ParsedFile, Question, Round, ScreenResult,
+  CompareResponse, Criterion, JDForm, JDGenerateResponse, ParsedFile, Question, Round, ScreenResult,
 } from './types'
 
 const CODE_KEY = 'hr-access-code'
@@ -62,10 +62,12 @@ export const api = {
     return request<ParsedFile[]>('/api/parse', { method: 'POST', body: fd })
   },
   generateJd: (f: JDForm) =>
-    post<{ jd_markdown: string; criteria: Criterion[] }>('/api/jd/generate', {
+    post<JDGenerateResponse>('/api/jd/generate', {
       ...f,
       key_skills: f.key_skills.split(',').map((s) => s.trim()).filter(Boolean),
     }),
+  jdDocx: (markdown: string, title: string) =>
+    request<Blob>('/api/jd/docx', { method: 'POST', body: JSON.stringify({ markdown, title }) }, true),
   analyzeJd: (jd_text: string) => post<{ criteria: Criterion[] }>('/api/jd/analyze', { jd_text }),
   screen: (body: { jd_text: string; criteria: Criterion[]; resume_text: string; candidate_id: string; filename: string }) =>
     post<ScreenResult>('/api/screen', body),

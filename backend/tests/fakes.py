@@ -1,7 +1,7 @@
 """A fake LLM that returns canned, schema-valid answers (no Ollama needed)."""
 from app.schemas import (
     CandidateProfile, CompareOut, CriteriaOut, Criterion, CriterionScore, InterviewOut,
-    JDGenerateOut, Question, RankRationale, ScreenOut,
+    JDContent, Question, RankRationale, ScreenOut,
 )
 
 CRITERIA = [
@@ -20,16 +20,26 @@ class FakeLLM:
     def __init__(self, scores: dict[str, int] | None = None):
         self.scores = scores or {"Python backend development": 9, "PostgreSQL": 8, "Kubernetes": 5}
         self.calls: list[tuple[str, str]] = []
+        self.options: list[dict] = []  # temperature/seed passed with each call
+        self.jd: JDContent | None = None  # what a JD call returns (None = the default below)
 
     async def health(self):
         return {"ollama_up": True, "model_available": True}
 
-    async def generate(self, system, prompt, schema, *, task="llm"):
+    async def model_id(self):
+        return "fake:1@abc123"
+
+    async def generate(self, system, prompt, schema, *, task="llm", temperature=None, seed=None):
         self.calls.append((task, prompt))
+        self.options.append({"temperature": temperature, "seed": seed})
         if schema is CriteriaOut:
             return CriteriaOut(criteria=JD_CRITERIA)
-        if schema is JDGenerateOut:
-            return JDGenerateOut(jd_markdown="## About the role\nGreat job.", criteria=JD_CRITERIA)
+        if schema is JDContent:
+            return self.jd or JDContent(
+                job_title="Backend Engineer (model's version)", about_the_role="Build and run our core APIs for millions of users.",
+                responsibilities=["Design APIs", "Own services in production", "Review code"],
+                must_have=["Strong Python"], nice_to_have=[], what_we_offer=[],
+            )
         if schema is ScreenOut:
             name = "Test Candidate"
             for line in prompt.splitlines():

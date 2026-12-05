@@ -1,104 +1,150 @@
-import { useState } from 'react'
-import Markdown from 'react-markdown'
-import { analyzeJd, generateJd, loadJdFile, normalizeWeights, printView } from '../actions'
-import { Button, Card, ErrorText, FileDrop, PageHeader, useAction } from '../components/ui'
+import { useEffect, useState } from 'react'
+import { analyzeJd, downloadJdDocx, generateJd, jdInputsKey, jdIsDirty, normalizeWeights, printView, resetJob } from '../actions'
+import { JdDocument } from '../components/JdDocument'
+import { Button, Card, ErrorText, PageHeader, Pill, useAction } from '../components/ui'
 import { useStore } from '../store'
 import type { Criterion, JDForm } from '../types'
 
 const input = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500'
+const SENIORITY = ['Intern', 'Junior', 'Mid-level', 'Senior', 'Lead', 'Principal', 'Manager', 'Director']
+const EMPLOYMENT = ['Full-time', 'Part-time', 'Contract', 'Internship', 'Temporary']
 
 export function JobTab() {
-  const [mode, setMode] = useState<'paste' | 'generate'>('paste')
   return (
     <div className="space-y-5">
-      <PageHeader title="Job description" subtitle="Write a JD with AI or bring your own, then review the screening criteria and weights." />
-      <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
-        {(['paste', 'generate'] as const).map((m) => (
-          <button
-            key={m}
-            onClick={() => setMode(m)}
-            className={`rounded-md px-4 py-1.5 text-sm font-medium ${mode === m ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
-          >
-            {m === 'paste' ? 'Paste / upload a JD' : 'Generate a JD with AI'}
-          </button>
-        ))}
+      <PageHeader title="Job description" subtitle="Generate a professional JD from the role details, preview and edit it, then copy or download it." />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <RoleDetails />
+        <JdPreview />
       </div>
-      {mode === 'paste' ? <PasteJD /> : <GenerateJD />}
       <CriteriaEditor />
     </div>
   )
 }
 
-function PasteJD() {
-  const { jdText, set } = useStore()
+/** Confirms before generated or edited text would be replaced. */
+function confirmReplace() {
+  return !jdIsDirty(useStore.getState()) || confirm('Replace the current job description? Your edits to it will be lost.')
+}
+
+function RoleDetails() {
+  const { jdInputs, jdGenerated, set } = useStore()
   const { run, error, busy } = useAction()
+  const [titleError, setTitleError] = useState(false)
+  const f = (k: keyof JDForm) => ({
+    value: jdInputs[k],
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+      if (k === 'title') setTitleError(false)
+      set({ jdInputs: { ...jdInputs, [k]: e.target.value } })
+    },
+  })
+  const changed = !!jdGenerated && jdGenerated.key !== jdInputsKey(jdInputs)
+  const generate = () => {
+    if (jdInputs.title.trim().length < 2) return setTitleError(true)
+    if (confirmReplace()) run(generateJd)
+  }
   return (
-    <Card title="Your job description">
-      <div className="grid gap-4 lg:grid-cols-[1fr_260px]">
-        <textarea
-          value={jdText}
-          onChange={(e) => set({ jdText: e.target.value })}
-          rows={14}
-          placeholder="Paste the job description here. If it states weights (e.g. 'Leadership - 30%'), they will be used."
-          className={`${input} font-mono text-xs leading-relaxed`}
-        />
-        <div className="space-y-3">
-          <FileDrop multiple={false} label="Upload JD file" disabled={busy} onFiles={(f) => run(() => loadJdFile(f[0]))} />
-          <Button className="w-full" disabled={busy || jdText.trim().length < 50} onClick={() => run(analyzeJd)}>
-            Extract criteria & weights
-          </Button>
-          <p className="text-xs text-slate-500">AI suggests weights unless your JD states them. You can edit them below.</p>
-        </div>
+    <Card title="Role details">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-sm sm:col-span-2">Job title <span className="text-rose-600">*</span>
+          <input className={`${input} ${titleError ? 'border-rose-500' : ''}`} aria-invalid={titleError} required {...f('title')} placeholder="e.g. Data Scientist" />
+          {titleError && <span className="text-xs text-rose-600">Enter a job title (at least 2 characters).</span>}
+        </label>
+        <label className="text-sm">Seniority
+          <input className={input} list="jd-seniority" {...f('level')} placeholder="e.g. Mid-level" />
+          <datalist id="jd-seniority">{SENIORITY.map((v) => <option key={v} value={v} />)}</datalist>
+        </label>
+        <label className="text-sm">Location<input className={input} {...f('location')} placeholder="e.g. Bangalore / hybrid" /></label>
+        <label className="text-sm">Employment type
+          <select className={input} {...f('employment_type')}>
+            <option value="">Not specified</option>
+            {EMPLOYMENT.map((v) => <option key={v}>{v}</option>)}
+          </select>
+        </label>
+        <label className="text-sm">Key skills<input className={input} {...f('key_skills')} placeholder="Python, SQL, ML (comma separated)" /></label>
+        <label className="text-sm sm:col-span-2">Anything else?
+          <textarea className={input} rows={5} {...f('notes')}
+            placeholder="Team and department, product or project, specific responsibilities, required qualifications, benefits, other must-haves…" />
+        </label>
       </div>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <Button disabled={busy} onClick={generate} aria-busy={busy}>
+          {busy && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden />}
+          {busy ? 'Generating…' : 'Generate job description'}
+        </Button>
+        {changed && <span className="text-xs text-amber-700">Role details changed since the JD was generated.</span>}
+      </div>
+      <p className="mt-2 text-xs text-slate-500">Only facts you give are used: benefits, salary and qualifications you leave out won't be made up.</p>
       <ErrorText error={error} />
     </Card>
   )
 }
 
-function GenerateJD() {
-  const { jdText, jobTitle } = useStore()
-  const [form, setForm] = useState<JDForm>({ title: jobTitle, level: '', location: '', employment_type: 'Full-time', key_skills: '', notes: '' })
+function JdPreview() {
+  const s = useStore()
+  const { jdText, jdGenerated, set } = s
   const { run, error, busy } = useAction()
-  const f = (k: keyof JDForm) => ({ value: form[k], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value }) })
+  const [editing, setEditing] = useState(false)
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const t = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(t)
+  }, [copied])
+  const has = !!jdText.trim()
+  const dirty = jdIsDirty(s)
+  const copy = () => run(async () => {
+    await navigator.clipboard.writeText(jdText)
+    setCopied(true)
+  })
+  const reset = () => {
+    if (confirm('Reset the Job page? This clears the role details, the job description, its screening criteria, screening results, comparison and interview questions and grades. Uploaded resumes are kept.')) {
+      setEditing(false)
+      resetJob()
+    }
+  }
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
-      <Card title="Role details">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="sm:col-span-2 text-sm">Job title *<input className={input} {...f('title')} placeholder="e.g. Senior Data Analyst" /></label>
-          <label className="text-sm">Seniority<input className={input} {...f('level')} placeholder="e.g. Senior, 5-8 yrs" /></label>
-          <label className="text-sm">Location<input className={input} {...f('location')} placeholder="e.g. Bangalore / hybrid" /></label>
-          <label className="text-sm">Employment type<input className={input} {...f('employment_type')} /></label>
-          <label className="text-sm">Key skills (comma separated)<input className={input} {...f('key_skills')} placeholder="SQL, Power BI, stakeholder mgmt" /></label>
-          <label className="sm:col-span-2 text-sm">Anything else?<textarea className={input} rows={4} {...f('notes')} placeholder="Team, product, must-haves, benefits…" /></label>
-        </div>
-        <Button className="mt-4" disabled={busy || form.title.trim().length < 2} onClick={() => run(() => generateJd(form))}>
-          Generate job description
-        </Button>
-        <ErrorText error={error} />
-      </Card>
-      <Card
-        title="Preview"
-        actions={jdText && (
-          <>
-            <Button variant="secondary" onClick={() => navigator.clipboard.writeText(jdText)}>Copy</Button>
-            <Button variant="secondary" onClick={() => printView({ kind: 'jd' })}>PDF</Button>
-          </>
-        )}
-      >
-        {jdText ? (
-          <div className="prose-sm max-h-[480px] overflow-auto text-sm [&_h2]:mt-4 [&_h2]:font-semibold [&_li]:ml-5 [&_li]:list-disc">
-            <Markdown>{jdText}</Markdown>
+    <Card
+      title={<span className="flex items-center gap-2">Preview {dirty && has && <Pill tone="amber">{jdGenerated ? 'Edited' : 'Not generated here'}</Pill>}</span>}
+      actions={
+        <>
+          <Button variant="secondary" disabled={!has} onClick={() => setEditing(!editing)} aria-pressed={editing}>{editing ? 'Done editing' : 'Edit'}</Button>
+          <Button variant="secondary" disabled={!has} onClick={copy}>{copied ? 'Copied ✓' : 'Copy JD'}</Button>
+          <Button variant="secondary" disabled={!has || busy} onClick={() => run(downloadJdDocx)}>DOCX</Button>
+          <Button variant="secondary" disabled={!has} onClick={() => printView({ kind: 'jd' })} title="Opens the print dialog: choose “Save as PDF”">PDF</Button>
+        </>
+      }
+    >
+      <span className="sr-only" role="status">{copied ? 'Job description copied to the clipboard' : ''}</span>
+      {!has ? (
+        <p className="py-16 text-center text-sm text-slate-400">Fill in the role details and click <b>Generate job description</b>. The JD appears here.</p>
+      ) : (
+        <>
+          {editing && (
+            <label className="mb-4 block text-xs font-medium text-slate-500">Markdown (the preview below updates as you type)
+              <textarea value={jdText} onChange={(e) => set({ jdText: e.target.value })} rows={14}
+                className={`${input} mt-1 font-mono text-xs leading-relaxed`} />
+            </label>
+          )}
+          <div className="max-h-[70vh] overflow-auto rounded-lg border border-slate-200 bg-white px-6 py-5 sm:px-8">
+            <JdDocument markdown={jdText} />
           </div>
-        ) : (
-          <p className="text-sm text-slate-400">The generated JD will appear here. You can edit it in “Paste / upload a JD”.</p>
-        )}
-      </Card>
-    </div>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <Button variant="secondary" disabled={busy || !s.jdInputs.title.trim()} onClick={() => confirmReplace() && run(generateJd)}
+              title="Generate again from the role details. The same details give the same JD.">Regenerate</Button>
+            <Button variant="danger" disabled={busy} onClick={reset}>Reset</Button>
+            {jdGenerated && <span className="ml-auto text-xs text-slate-400">{jdGenerated.model} · prompt {jdGenerated.prompt_version}</span>}
+          </div>
+        </>
+      )}
+      <ErrorText error={error} />
+    </Card>
   )
 }
 
 function CriteriaEditor() {
-  const { criteria, set } = useStore()
+  const { criteria, jdText, set } = useStore()
+  const { run, error, busy } = useAction()
   const total = criteria.reduce((s, c) => s + (Number(c.weight) || 0), 0)
   const ok = Math.abs(total - 100) < 0.5
   const update = (i: number, p: Partial<Criterion>) => set({ criteria: criteria.map((c, k) => (k === i ? { ...c, ...p } : c)), comparison: null })
@@ -107,13 +153,15 @@ function CriteriaEditor() {
       title="Screening criteria"
       actions={
         <>
+          <Button disabled={busy || jdText.trim().length < 50} onClick={() => (!criteria.length || confirm('Replace the current criteria with ones extracted from the JD?')) && run(analyzeJd)}
+            title="AI suggests 5-10 criteria and weights from the job description">Extract from this JD</Button>
           <Button variant="secondary" onClick={() => set({ criteria: [...criteria, { name: '', type: 'nice', weight: 10 }] })}>+ Add</Button>
           <Button variant="secondary" disabled={!criteria.length || ok} onClick={() => set({ criteria: normalizeWeights(criteria) })}>Make total 100%</Button>
         </>
       }
     >
       {!criteria.length ? (
-        <p className="text-sm text-slate-400">No criteria yet. Extract them from a JD above, or add your own.</p>
+        <p className="text-sm text-slate-400">No criteria yet. Generate a JD, then click <b>Extract from this JD</b>, or add your own. Screening needs criteria.</p>
       ) : (
         <>
           <table className="w-full text-sm">
@@ -144,6 +192,7 @@ function CriteriaEditor() {
           </p>
         </>
       )}
+      <ErrorText error={error} />
     </Card>
   )
 }

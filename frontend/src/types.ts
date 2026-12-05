@@ -94,6 +94,31 @@ export interface JDForm {
   notes: string
 }
 
+/** Structured JD as validated by the backend (schemas.JDContent). */
+export interface JDContent {
+  job_title: string
+  about_the_role: string
+  responsibilities: string[]
+  must_have: string[]
+  nice_to_have: string[]
+  what_we_offer: string[]
+}
+
+export interface JDGenerateResponse {
+  success: boolean
+  job_description: JDContent
+  /** canonical JD text: preview, copy, PDF and DOCX all use it */
+  jd_markdown: string
+  prompt_version: string
+  model: string
+}
+
+/** The last generated JD, kept so identical inputs reuse it and edits can be detected. */
+export interface GeneratedJd extends Omit<JDGenerateResponse, 'success'> {
+  /** the role inputs it was generated from (see actions.jdInputsKey) */
+  key: string
+}
+
 export interface ChatMessage {
   id: string
   role: 'user' | 'assistant'

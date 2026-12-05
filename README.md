@@ -2,7 +2,7 @@
 
 A one-screen recruitment assistant that runs **entirely on your own Mac** using a local LLM (Ollama).
 
-- **Job descriptions**: generate one with AI, or paste/upload your own; criteria and weights are extracted (your stated weights are kept)
+- **Job descriptions**: generate a consistently structured JD from role details, edit it with a live preview, copy it or download DOCX/PDF; criteria and weights are extracted from it (an existing JD can still be dropped into the Assistant chat)
 - **Screening**: each resume gets a match %, a Strong / Possible / Not-a-fit verdict, strengths, gaps, red flags and an **evidence quote for every score**
 - **Compare & rank**: ranking, a short reason for each position, and a criteria heatmap
 - **Assistant chat**: drop a JD + resumes and get the ranked report in one go
@@ -110,6 +110,13 @@ Check Tailscale's current free-plan terms before you share the link. **Upgrade p
 4. **Python** sets the fit label from match %: ≥ 80% "Strong fit", ≥ 60% "Possible fit", else "Not a fit" (thresholds configurable, see above).
 5. If any must-have scores ≤ 3, a "Strong fit" is lowered to "Possible fit", the gap is flagged and the reason is shown.
 6. Ranking = match %, then fewer must-have gaps, then name. The model only scores criteria and writes the explanations.
+
+**Job description generation.** `/api/jd/generate` runs at temperature 0 with a fixed seed, and the model must return strict JSON
+(`schemas.JDContent`: six fields, no extras, no empty items). Invalid output is retried once; connection errors are not retried.
+Python (`app/jd.py`) turns it into Markdown with fixed sections: About the Role, Key Responsibilities, Must-have, Nice-to-have, What We Offer.
+Optional sections the role details don't support show "To be confirmed by the hiring team." rather than invented content.
+That Markdown is the one JD: the preview and PDF render it, Copy copies it, and `/api/jd/docx` converts it to Word.
+Identical role details reuse the last result. The response names the model digest and `JD_PROMPT_VERSION` (bump it when the prompt changes).
 
 **Interview rounds.** When the model writes questions it tags each one with a JD criterion; names that don't match a criterion become "Not mapped" (flagged in the UI, editable per question).
 Interviewers score each answer 1 (Poor) to 5 (Excellent). The round score is calculated in `frontend/src/interviewScore.ts`:

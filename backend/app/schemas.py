@@ -3,9 +3,10 @@
 `*Out` models are what the LLM must return (their JSON schema is sent to Ollama).
 The others are API request/response models.
 """
+import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 CriterionType = Literal["must", "nice"]
 Recommendation = Literal["Strong fit", "Possible fit", "Not a fit"]
@@ -47,9 +48,65 @@ class JDGenerateRequest(BaseModel):
     notes: str = Field(default="", max_length=4000)
 
 
-class JDGenerateOut(BaseModel):
-    jd_markdown: str
-    criteria: LLMCriteria
+# Leading list/heading markers the model sometimes adds despite the prompt ("- ", "1. ", "## ").
+_MARKUP = re.compile(r"^\s*(?:#{1,6}\s*|[-*\u2022+]\s+|\d+[.)]\s+)")
+JDItem = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=400)]
+
+
+def _plain(text: str) -> str:
+    return " ".join(_MARKUP.sub("", text).split())
+
+
+class JDContent(BaseModel):
+    """What the model must return for a job description. Strict: every field required,
+    no extra keys, no type coercion, no empty strings. Python (jd.render_markdown) does all
+    formatting, so items are plain text; stray markers are stripped, and an item left empty
+    fails validation, which triggers LLM.generate's one retry."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    job_title: JDItem
+    about_the_role: Annotated[str, StringConstraints(strip_whitespace=True, min_length=20, max_length=3000)]
+    responsibilities: list[JDItem] = Field(min_length=3, max_length=12)
+    must_have: list[JDItem] = Field(min_length=1, max_length=12)
+    # May be empty: the model must not invent nice-to-haves or benefits it wasn't given.
+    nice_to_have: list[JDItem] = Field(max_length=10)
+    what_we_offer: list[JDItem] = Field(max_length=10)
+
+    @field_validator("job_title")
+    @classmethod
+    def _title(cls, v: str) -> str:
+        return _nonempty(_plain(v))
+
+    @field_validator("about_the_role")
+    @classmethod
+    def _about(cls, v: str) -> str:
+        paragraphs = [_plain(p) for p in re.split(r"\n\s*\n", v)]
+        return _nonempty("\n\n".join(p for p in paragraphs if p))
+
+    @field_validator("responsibilities", "must_have", "nice_to_have", "what_we_offer")
+    @classmethod
+    def _items(cls, v: list[str]) -> list[str]:
+        return [_nonempty(_plain(i)) for i in v]
+
+
+def _nonempty(v: str) -> str:
+    if not v:
+        raise ValueError("must contain text, not only formatting")
+    return v
+
+
+class JDGenerateResponse(BaseModel):
+    success: bool = True
+    job_description: JDContent
+    jd_markdown: str  # canonical text: preview, copy, PDF and DOCX all use this
+    prompt_version: str
+    model: str  # model name and digest, so a changed model is visible
+
+
+class JDDocxRequest(BaseModel):
+    markdown: str = Field(min_length=1, max_length=60000)
+    title: str = Field(default="", max_length=120)
 
 
 class JDAnalyzeRequest(BaseModel):

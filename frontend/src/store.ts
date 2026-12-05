@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import type {
-  Candidate, ChatMessage, CompareResponse, Criterion, Question, Round, RoundGrade, Score,
+  Candidate, ChatMessage, CompareResponse, Criterion, GeneratedJd, JDForm, Question, Round, RoundGrade, Score,
 } from './types'
 import { ROUNDS } from './types'
 
@@ -18,7 +18,12 @@ export interface Busy { label: string; startedAt: number }
 interface SessionState {
   tab: Tab
   jobTitle: string
+  /** The current JD (Markdown): generated, then possibly edited. Everything uses this one text. */
   jdText: string
+  /** Role details typed on the Job page. */
+  jdInputs: JDForm
+  /** Last JD the model generated; jdText differing from its markdown means the user edited it. */
+  jdGenerated: GeneratedJd | null
   criteria: Criterion[]
   candidates: Candidate[]
   comparison: CompareResponse | null
@@ -46,12 +51,16 @@ interface Actions {
   clearSession: () => void
 }
 
+export const emptyJdForm = (): JDForm => ({ title: '', level: '', location: '', employment_type: 'Full-time', key_skills: '', notes: '' })
+
 export const emptyGrade = (): RoundGrade => ({ decision: null, comments: '', questions: {} })
 
 const initial: SessionState = {
   tab: 'assistant',
   jobTitle: '',
   jdText: '',
+  jdInputs: emptyJdForm(),
+  jdGenerated: null,
   criteria: [],
   candidates: [],
   comparison: null,

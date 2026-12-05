@@ -1,7 +1,7 @@
 /** Workflows shared by the tabs and the Assistant chat. All state lives in the store. */
 import { api } from './api'
 import { roundScore } from './interviewScore'
-import { candidateName, candidateStatus, rankedCandidates, uid, useStore } from './store'
+import { candidateName, candidateStatus, emptyJdForm, rankedCandidates, uid, useStore } from './store'
 import { ROUNDS, type Criterion, type JDForm, type ParsedFile, type Question, type Round, type RoundGrade } from './types'
 
 const get = () => useStore.getState()
@@ -73,10 +73,61 @@ export async function analyzeJd() {
   return criteria
 }
 
-export async function generateJd(form: JDForm) {
-  const out = await withBusy('Writing job description…', () => api.generateJd(form))
-  get().set({ jdText: out.jd_markdown, criteria: out.criteria, jobTitle: form.title, comparison: null })
-  return out
+/** Inputs that decide the JD: same key = same JD (the backend runs at temperature 0, fixed seed). */
+export function jdInputsKey(f: JDForm) {
+  const norm = (s: string) => s.trim().replace(/\s+/g, ' ')
+  return JSON.stringify({
+    title: norm(f.title), level: norm(f.level), location: norm(f.location), employment_type: norm(f.employment_type),
+    key_skills: f.key_skills.split(',').map(norm).filter(Boolean), notes: f.notes.trim(),
+  })
+}
+
+/** True when the current JD isn't exactly what was last generated (edited, or came from the Assistant). */
+export function jdIsDirty(s: { jdText: string; jdGenerated: { jd_markdown: string } | null }) {
+  return !!s.jdText.trim() && s.jdText !== s.jdGenerated?.jd_markdown
+}
+
+/**
+ * Generates the JD from the role details on the Job page. Identical inputs reuse the last
+ * result instead of calling the model again. A JD with different text makes criteria,
+ * screening results, comparison and interviews stale, so those are cleared (resumes kept).
+ */
+export async function generateJd() {
+  const { jdInputs, jdGenerated, jdText } = get()
+  if (jdInputs.title.trim().length < 2) throw new Error('Enter a job title first.')
+  const key = jdInputsKey(jdInputs)
+  let generated = jdGenerated
+  if (jdGenerated?.key !== key) {
+    const { success: _s, ...out } = await withBusy('Writing job description…', () => api.generateJd(jdInputs))
+    generated = { ...out, key }
+  }
+  if (generated!.jd_markdown !== jdText) {
+    resetForNewJd()
+    get().set({ criteria: [] })
+  }
+  get().set({ jdGenerated: generated, jdText: generated!.jd_markdown, jobTitle: jdInputs.title.trim() })
+  return generated!
+}
+
+/** Back to an empty Job page: inputs, JD, criteria and everything derived from them. Resumes stay. */
+export function resetJob() {
+  resetForNewJd()
+  get().set({ jdInputs: emptyJdForm(), jdGenerated: null, jdText: '', jobTitle: '', criteria: [] })
+}
+
+export async function downloadJdDocx() {
+  const { jdText, jobTitle } = get()
+  const blob = await withBusy('Building Word document…', () => api.jdDocx(jdText, jobTitle))
+  saveBlob(blob, `${(jobTitle || 'job_description').replace(/[^\w-]+/g, '_').slice(0, 60)}.docx`)
+}
+
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 2000)
 }
 
 /** Parses resumes and adds readable ones as candidates. Returns all parse results. */
@@ -196,13 +247,8 @@ export async function downloadExcel() {
     })),
   }
   const blob = await withBusy('Building Excel report…', () => api.exportExcel(body))
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
   const safe = (s.jobTitle || 'candidates').replace(/[^\w-]+/g, '_').slice(0, 40)
-  a.href = url
-  a.download = `${safe}_report_${new Date().toISOString().slice(0, 10)}.xlsx`
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 2000)
+  saveBlob(blob, `${safe}_report_${new Date().toISOString().slice(0, 10)}.xlsx`)
 }
 
 export function rowsAsTsv() {

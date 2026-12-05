@@ -38,13 +38,14 @@ class LLM:
         self.client = ollama.AsyncClient(host=settings.ollama_url, timeout=settings.llm_timeout_s)
         self.sem = asyncio.Semaphore(settings.llm_concurrency)
         self._think_supported = True
+        self._model_id: str | None = None
 
-    async def _chat(self, messages: list[dict], schema: dict) -> str:
+    async def _chat(self, messages: list[dict], schema: dict, options: dict) -> str:
         kwargs = dict(
             model=self.s.model,
             messages=messages,
             format=schema,
-            options={"temperature": self.s.temperature, "num_ctx": self.s.num_ctx},
+            options={"temperature": self.s.temperature, "num_ctx": self.s.num_ctx, **options},
             keep_alive=-1,
         )
         if self._think_supported:
@@ -61,7 +62,13 @@ class LLM:
                 raise
         return resp.message.content or ""
 
-    async def generate(self, system: str, prompt: str, schema: type[T], *, task: str = "llm") -> T:
+    async def generate(
+        self, system: str, prompt: str, schema: type[T], *, task: str = "llm",
+        temperature: float | None = None, seed: int | None = None,
+    ) -> T:
+        """Retries once, and only when the reply fails JSON parsing or schema validation.
+        temperature/seed override the settings for this call (temperature 0 + fixed seed = repeatable)."""
+        options = {k: v for k, v in (("temperature", temperature), ("seed", seed)) if v is not None}
         messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
         json_schema = schema.model_json_schema()
         last_err: Exception | None = None
@@ -69,7 +76,7 @@ class LLM:
             for attempt in (1, 2):
                 t0 = time.perf_counter()
                 try:
-                    raw = await self._chat(messages, json_schema)
+                    raw = await self._chat(messages, json_schema, options)
                 except Exception as e:  # noqa: BLE001 - connection errors, HTTP errors, timeouts
                     log.exception("%s: model call failed", task)
                     raise LLMError(f"Could not reach the AI model ({self.s.model}): {e}") from e
@@ -84,6 +91,18 @@ class LLM:
                         {"role": "user", "content": prompts.RETRY_INVALID_JSON.format(error=str(e)[:800])},
                     ]
         raise LLMError(f"The AI model returned invalid output twice. Try again. ({last_err})")
+
+    async def model_id(self) -> str:
+        """Model name plus the first 12 characters of its digest, e.g. "qwen3:14b@a1b2c3d4e5f6".
+        A re-pulled tag gets a new digest, so the JD shows which build wrote it."""
+        if self._model_id is None:
+            try:
+                listed = await self.client.list()
+                digest = next((m.digest for m in listed.models if m.model == self.s.model), "") or ""
+                self._model_id = f"{self.s.model}@{digest[:12]}" if digest else self.s.model
+            except Exception:  # noqa: BLE001 - only a label; never fail a request over it
+                return self.s.model
+        return self._model_id
 
     async def health(self) -> dict:
         try:

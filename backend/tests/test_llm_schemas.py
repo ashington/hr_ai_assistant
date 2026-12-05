@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.schemas import CriteriaOut, Criterion, CriterionScore, JDGenerateOut
+from app.schemas import CriteriaOut, Criterion, CriterionScore
 
 
 def crit(n):
@@ -12,8 +12,6 @@ def crit(n):
 def test_llm_criteria_must_be_5_to_10(n):
     with pytest.raises(ValidationError):
         CriteriaOut(criteria=crit(n))
-    with pytest.raises(ValidationError):
-        JDGenerateOut(jd_markdown="x", criteria=crit(n))
 
 
 def test_llm_criteria_schema_sent_to_model_has_bounds():
