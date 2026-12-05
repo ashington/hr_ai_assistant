@@ -71,7 +71,6 @@ class LLM:
         options = {k: v for k, v in (("temperature", temperature), ("seed", seed)) if v is not None}
         messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
         json_schema = schema.model_json_schema()
-        last_err: Exception | None = None
         async with self.sem:
             for attempt in (1, 2):
                 t0 = time.perf_counter()
@@ -79,18 +78,18 @@ class LLM:
                     raw = await self._chat(messages, json_schema, options)
                 except Exception as e:  # noqa: BLE001 - connection errors, HTTP errors, timeouts
                     log.exception("%s: model call failed", task)
-                    raise LLMError(f"Could not reach the AI model ({self.s.model}): {e}") from e
+                    raise LLMError("Could not reach the AI model. Check that Ollama is running on the host computer, then try again.") from e
                 log.info("%s attempt %d took %.1fs", task, attempt, time.perf_counter() - t0)
                 try:
                     return schema.model_validate_json(_extract_json(raw))
                 except (ValidationError, json.JSONDecodeError) as e:
-                    last_err = e
                     log.warning("%s: invalid model output (attempt %d): %s", task, attempt, e)
                     messages += [
                         {"role": "assistant", "content": raw[:4000]},
                         {"role": "user", "content": prompts.RETRY_INVALID_JSON.format(error=str(e)[:800])},
                     ]
-        raise LLMError(f"The AI model returned invalid output twice. Try again. ({last_err})")
+        # The details are in the log above; the user gets a message they can act on.
+        raise LLMError("The AI model returned invalid output twice. Try again in a moment.")
 
     async def model_id(self) -> str:
         """Model name plus the first 12 characters of its digest, e.g. "qwen3:14b@a1b2c3d4e5f6".

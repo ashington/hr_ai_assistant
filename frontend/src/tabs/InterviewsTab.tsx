@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { TYPE_LABEL } from '../criteria'
 import { generateQuestions, printView } from '../actions'
-import { Button, Card, ErrorText, PageHeader, Pill, RecBadge, StatusBadge, useAction } from '../components/ui'
+import { Button, Card, ErrorText, PageHeader, Pill, RecBadge, StatusBadge, SuccessText, useAction } from '../components/ui'
 import { isScore, questionCriterion, roundScore, SCORE_LABEL, SCORES } from '../interviewScore'
 import { candidateName, candidateStatus, emptyGrade, useStore } from '../store'
 import { ROUND_LABEL, ROUNDS, type Candidate, type Question, type Round, type Score } from '../types'
@@ -36,7 +36,7 @@ export function InterviewsTab() {
   const [round, setRound] = useState<Round>('R1')
   const [count, setCount] = useState(10)
   const [cid, setCid] = useState<string>(() => s.candidates[0]?.id ?? '')
-  const { run, error, busy } = useAction()
+  const { run, error, busy, pending, done } = useAction()
   const questions = s.questions[round] ?? []
   const candidate = s.candidates.find((c) => c.id === cid) ?? s.candidates[0]
   const grade = candidate ? s.grades[candidate.id]?.[round] ?? emptyGrade() : emptyGrade()
@@ -44,7 +44,7 @@ export function InterviewsTab() {
   const info = ROUND_INFO[round]
   const generate = () => {
     if (questions.length && !confirm(`Replace the ${questions.length} current ${round} questions? Ratings on the old questions will no longer show.`)) return
-    run(() => generateQuestions(round, count))
+    run(() => generateQuestions(round, count), (qs) => `${qs.length} ${round} questions ready.`)
   }
 
   return (
@@ -85,7 +85,7 @@ export function InterviewsTab() {
                 <input type="number" min={1} max={20} value={count} onChange={(e) => setCount(Math.min(20, Math.max(1, Number(e.target.value) || 1)))}
                   className="mt-1 block w-24 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm" />
               </label>
-              <Button variant={questions.length ? 'secondary' : 'primary'} disabled={busy} onClick={generate}>
+              <Button variant={questions.length ? 'secondary' : 'primary'} disabled={busy} loading={pending} onClick={generate}>
                 {questions.length ? `Regenerate ${count} questions` : `Generate ${count} ${round} questions`}
               </Button>
               <p className="min-w-0 flex-1 basis-64 text-xs text-slate-500">
@@ -101,6 +101,7 @@ export function InterviewsTab() {
             </div>
           )}
           <ErrorText error={error} />
+          <SuccessText message={done} />
         </div>
       </Card>
 

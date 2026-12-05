@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { analyzeJd, downloadJdDocx, generateJd, jdInputsKey, jdIsDirty, normalizeWeights, printView, resetJob } from '../actions'
 import { JdDocument } from '../components/JdDocument'
 import { JobStatus } from '../components/JobStatus'
-import { Button, Card, ErrorText, PageHeader, Pill, useAction } from '../components/ui'
+import { Button, Card, ErrorText, PageHeader, Pill, SuccessText, useAction } from '../components/ui'
 import { useStore } from '../store'
 import { checkCriteria, fmt, TYPE_LABEL } from '../criteria'
 import type { Criterion, JDForm } from '../types'
@@ -63,7 +63,7 @@ function confirmReplace() {
 
 function RoleDetails() {
   const { jdInputs, jdGenerated, jdText, set } = useStore()
-  const { run, error, busy } = useAction()
+  const { run, error, busy, pending } = useAction()
   const [titleError, setTitleError] = useState(false)
   const f = (k: keyof JDForm) => ({
     value: jdInputs[k],
@@ -108,7 +108,7 @@ function RoleDetails() {
         </label>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button disabled={busy} onClick={generate} aria-busy={busy}>
+        <Button disabled={busy} onClick={generate} loading={pending}>
           {busy && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden />}
           {busy ? 'Generating…' : 'Generate job description'}
         </Button>
@@ -208,7 +208,7 @@ function JdPreview() {
 
 function CriteriaEditor() {
   const { criteria, jdText, set } = useStore()
-  const { run, error, busy } = useAction()
+  const { run, error, busy, pending, done: extracted } = useAction()
   const check = checkCriteria(criteria)
   const update = (i: number, p: Partial<Criterion>) => set({ criteria: criteria.map((c, k) => (k === i ? { ...c, ...p } : c)), comparison: null })
   const remove = (i: number) => set({ criteria: criteria.filter((_, k) => k !== i), comparison: null })
@@ -224,8 +224,8 @@ function CriteriaEditor() {
         <>
           {/* Extracting is the main action until there are criteria; after that, reviewing them is. */}
           <Button variant={done ? 'secondary' : 'primary'} disabled={busy || jdText.trim().length < 50}
-            onClick={() => (!criteria.length || confirm('Replace the current criteria with ones extracted from the JD?')) && run(analyzeJd)}
-            title="AI suggests 5-10 criteria and weights from the job description">{done ? 'Re-extract from JD' : 'Extract from this JD'}</Button>
+            onClick={() => (!criteria.length || confirm('Replace the current criteria with ones extracted from the JD?')) && run(analyzeJd, (c) => `${c.length} criteria suggested. Review the names and weights below.`)}
+            loading={pending} title="AI suggests 5-10 criteria and weights from the job description">{done ? 'Re-extract from JD' : 'Extract from this JD'}</Button>
           {!done && <Button variant="ghost" onClick={add}>+ Add criterion</Button>}
         </>
       }
@@ -293,6 +293,7 @@ function CriteriaEditor() {
         </>
       )}
       <ErrorText error={error} />
+      <SuccessText message={extracted} />
     </Card>
   )
 }

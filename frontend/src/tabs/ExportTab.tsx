@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { downloadExcel, exportRows, printView, rowsAsTsv } from '../actions'
-import { Button, Card, Empty, ErrorText, PageHeader, Pill, RecBadge, StatusBadge, useAction } from '../components/ui'
+import { Button, Card, Empty, ErrorText, PageHeader, Pill, RecBadge, StatusBadge, SuccessText, useAction } from '../components/ui'
 import { roundScore } from '../interviewScore'
 import { candidateName, useStore } from '../store'
 import { ROUND_LABEL, ROUNDS, type Round } from '../types'
@@ -19,10 +19,9 @@ const SUBTITLE = 'Download the candidate report as Excel: details, screening sco
 export function ExportTab() {
   useStore() // subscribe: rows and round scores below read the latest grades, questions and criteria
   const rows = exportRows()
-  const { run, error, busy } = useAction()
+  const { run, error, busy, pending, done } = useAction()
   const [copied, setCopied] = useState(false)
   const [copyError, setCopyError] = useState<string | null>(null)
-  const [saved, setSaved] = useState<string | null>(null)
   const screened = rows.filter((r) => r.candidate.result && r.rank)
   const copy = async () => {
     setCopyError(null)
@@ -34,7 +33,7 @@ export function ExportTab() {
       setCopyError("Couldn't copy to the clipboard. Allow clipboard access for this page, or use the Excel report instead.")
     }
   }
-  if (!rows.length) return <div className="space-y-5"><PageHeader title="Export" subtitle={SUBTITLE} /><Empty>No candidates yet.</Empty></div>
+  if (!rows.length) return <div className="space-y-5"><PageHeader title="Export" subtitle={SUBTITLE} /><Empty title="Nothing to export yet" action={<Button onClick={() => useStore.getState().setTab('candidates')}>Go to Candidates</Button>}>Add and screen candidates. Their results, interview scores and notes are collected here for download.</Empty></div>
   return (
     <div className="space-y-5">
       <PageHeader title="Export" subtitle={SUBTITLE} />
@@ -45,10 +44,10 @@ export function ExportTab() {
             {SHEETS.map(([name, what]) => <li key={name}><span className="font-medium">{name}</span><span className="text-slate-500">: {what}</span></li>)}
           </ul>
           <div className="mt-4 flex flex-wrap items-center gap-3">
-            <Button disabled={busy} onClick={() => { setSaved(null); run(async () => setSaved(await downloadExcel())) }}>Download Excel report</Button>
-            {saved && <span role="status" className="text-sm text-emerald-700">✓ Downloaded {saved}</span>}
+            <Button disabled={busy} loading={pending} onClick={() => run(downloadExcel, (name) => `Downloaded ${name}`)}>Download Excel report</Button>
           </div>
           <ErrorText error={error} />
+          <SuccessText message={done} />
         </Card>
 
         <div className="space-y-5">

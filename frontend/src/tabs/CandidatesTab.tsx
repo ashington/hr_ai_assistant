@@ -1,13 +1,20 @@
 import { TYPE_LABEL } from '../criteria'
 import { useState } from 'react'
 import { addResumes, printView, screenCandidates } from '../actions'
-import { Button, Card, Empty, ErrorText, FileDrop, List, PageHeader, PCT_COLOR, Pill, RecBadge, ScoreBar, StatusBadge, useAction } from '../components/ui'
+import { Button, Card, Empty, ErrorText, FileDrop, List, PageHeader, PCT_COLOR, Pill, RecBadge, ScoreBar, StatusBadge, SuccessText, useAction } from '../components/ui'
 import { candidateName, candidateStatus, rankedCandidates, useStore } from '../store'
 import type { Candidate, ParsedFile } from '../types'
 
+/** "3 candidates screened", or how many failed (their cards say why). */
+function screenedMessage(n: number) {
+  const failed = useStore.getState().candidates.filter((c) => c.screenError).length
+  if (!n) return 'Nothing new to screen.'
+  return failed ? `${n - failed} of ${n} screened. ${failed} failed; see the cards below.` : `${n} candidate${n > 1 ? 's' : ''} screened.`
+}
+
 export function CandidatesTab() {
   const s = useStore()
-  const { run, error, busy } = useAction()
+  const { run, error, busy, pending, done } = useAction()
   const [rejected, setRejected] = useState<ParsedFile[]>([])
   const ready = !!s.jdText && s.criteria.length > 0
   const unscreened = s.candidates.filter((c) => !c.result).length
@@ -29,7 +36,7 @@ export function CandidatesTab() {
             onFiles={(files) => run(async () => setRejected((await addResumes(files)).filter((p) => p.error)))}
           />
           <div className="flex flex-col gap-2">
-            <Button disabled={busy || !ready || !unscreened} onClick={() => run(() => screenCandidates())}>
+            <Button disabled={busy || !ready || !unscreened} loading={pending} onClick={() => run(() => screenCandidates(), screenedMessage)}>
               Screen {unscreened || ''} candidate{unscreened === 1 ? '' : 's'}
             </Button>
             <p className="text-xs text-slate-500">Roughly 15–40 s per resume.</p>
@@ -42,8 +49,11 @@ export function CandidatesTab() {
           </div>
         )}
         <ErrorText error={error} />
+        <SuccessText message={done} />
       </Card>
-      {!ordered.length ? <Empty>No candidates yet. Upload resumes above.</Empty> : ordered.map((c) => <CandidateCard key={c.id} c={c} />)}
+      {!ordered.length
+        ? <Empty title="No candidates yet">Add resumes above (PDF or Word). Then screen them to get a match score, verdict and report for each.</Empty>
+        : ordered.map((c) => <CandidateCard key={c.id} c={c} />)}
     </div>
   )
 }

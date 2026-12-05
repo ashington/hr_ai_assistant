@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { compareCandidates, printView } from '../actions'
-import { Button, Card, Empty, ErrorText, PageHeader, RecBadge, useAction } from '../components/ui'
+import { Button, Card, Empty, ErrorText, PageHeader, RecBadge, SuccessText, useAction } from '../components/ui'
 import { candidateName, useStore } from '../store'
 import { rankingSummary, reasonColumns } from '../compareSummary'
 import type { Candidate, RankedCandidate } from '../types'
@@ -9,7 +9,7 @@ export function CompareTab() {
   const { candidates, comparison } = useStore()
   const screened = candidates.filter((c) => c.result)
   const [picked, setPicked] = useState<string[]>(() => screened.map((c) => c.id))
-  const { run, error, busy } = useAction()
+  const { run, error, busy, pending, done } = useAction()
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
   const valid = picked.filter((id) => screened.some((c) => c.id === id))
   // Same rule as backend compare.display_names: add the file name when two candidates share a name.
@@ -18,7 +18,9 @@ export function CompareTab() {
 
   if (screened.length < 2) return (
     <div><PageHeader title="Compare & rank" subtitle="Side-by-side ranking of screened candidates." />
-      <Empty>Screen at least 2 candidates first (Candidates tab).</Empty></div>
+      <Empty title="Not enough candidates to compare" action={<Button onClick={() => useStore.getState().setTab('candidates')}>Go to Candidates</Button>}>
+        Screen at least 2 candidates. They then show up here, ranked by match with reasons for and against.
+      </Empty></div>
   )
   return (
     <div className="space-y-5">
@@ -28,7 +30,7 @@ export function CompareTab() {
           <Button variant="ghost" onClick={() => setPicked(valid.length === screened.length ? [] : screened.map((c) => c.id))}>
             {valid.length === screened.length ? 'Select none' : 'Select all'}
           </Button>
-          <Button disabled={busy || valid.length < 2} onClick={() => run(() => compareCandidates(valid))}>Compare {valid.length}</Button>
+          <Button disabled={busy || valid.length < 2} loading={pending} onClick={() => run(() => compareCandidates(valid), 'Ranking updated.')}>Compare {valid.length}</Button>
         </>
       }>
         <div className="flex flex-wrap gap-2">
@@ -40,6 +42,7 @@ export function CompareTab() {
           ))}
         </div>
         <ErrorText error={error} />
+        <SuccessText message={done} />
       </Card>
       {comparison && (
         <Card title="Ranking" actions={<Button variant="secondary" onClick={() => printView({ kind: 'compare' })}>PDF</Button>}>

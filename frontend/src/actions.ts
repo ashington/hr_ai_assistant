@@ -162,7 +162,7 @@ export async function addResumes(files: File[]): Promise<ParsedFile[]> {
 /** Screens candidates one at a time (so results appear as they finish). */
 export async function screenCandidates(ids?: string[], onProgress?: (done: number, total: number, name: string) => void) {
   const { jdText, criteria } = get()
-  if (!jdText || !criteria.length) throw new Error('Set up the job description and criteria first (Job tab).')
+  if (!jdText || !criteria.length) throw new Error('Set up the job description and criteria first in Job setup.')
   const targets = get().candidates.filter((c) => (ids ? ids.includes(c.id) : !c.result))
   if (!targets.length) return 0
   await withBusy(`Screening 1 of ${targets.length}…`, async () => {
@@ -194,7 +194,7 @@ export async function compareCandidates(ids: string[]) {
 
 export async function generateQuestions(round: Round, count: number) {
   const { jdText, criteria } = get()
-  if (jdText.trim().length < 50) throw new Error('Add a job description first (Job tab).')
+  if (jdText.trim().length < 50) throw new Error('Add a job description first in Job setup.')
   const out = await withBusy(`Writing ${count} ${round} questions…`, () => api.interview(jdText, round, count, criteria))
   get().set({ questions: { ...get().questions, [round]: out.questions } })
   return out.questions

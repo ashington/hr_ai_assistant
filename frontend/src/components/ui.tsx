@@ -15,12 +15,18 @@ const VARIANTS: Record<Variant, string> = {
   destructive: 'bg-rose-600 text-white hover:bg-rose-700 disabled:bg-rose-300',
 }
 
-export function Button({ variant = 'primary', className = '', ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+/** loading: shows a spinner and blocks clicks while this button's own action runs. */
+export function Button({ variant = 'primary', className = '', loading = false, disabled, children, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean }) {
   return (
     <button
       {...p}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
       className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
-    />
+    >
+      {loading && <span aria-hidden className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />}
+      {children}
+    </button>
   )
 }
 
@@ -111,23 +117,44 @@ export function ErrorText({ error }: { error: string | null }) {
   return <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>
 }
 
-export function Empty({ children }: { children: ReactNode }) {
-  return <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">{children}</div>
+/** An empty state: what's missing, the next step, and optionally a button that goes there. */
+export function Empty({ title, children, action }: { title?: string; children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
+      {title && <div className="text-sm font-semibold text-slate-800">{title}</div>}
+      <div className={`mx-auto max-w-md text-sm text-slate-500 ${title ? 'mt-1' : ''}`}>{children}</div>
+      {action && <div className="mt-4 flex justify-center">{action}</div>}
+    </div>
+  )
+}
+
+/** A short confirmation after an action, e.g. "5 candidates screened". */
+export function SuccessText({ message }: { message: string | null }) {
+  if (!message) return null
+  return <p role="status" className="mt-3 text-sm font-medium text-emerald-700">✓ {message}</p>
 }
 
 /** Runs an async action and keeps its error message. */
 export function useAction() {
   const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
   const busy = useStore((s) => s.busy)
-  const run = async (fn: () => Promise<unknown>) => {
+  /** success: a short message shown when fn finishes without an error (a function gets fn's result) */
+  const run = async <T,>(fn: () => Promise<T>, success?: string | ((r: T) => string)) => {
     setError(null)
+    setDone(null)
+    setPending(true)
     try {
-      await fn()
+      const r = await fn()
+      if (success) setDone(typeof success === 'string' ? success : success(r))
     } catch (e) {
       setError(errMsg(e))
+    } finally {
+      setPending(false)
     }
   }
-  return { run, error, setError, busy: !!busy }
+  return { run, error, setError, done, busy: !!busy, pending }
 }
 
 export function FileDrop({ onFiles, multiple = true, label, disabled }: { onFiles: (f: File[]) => void; multiple?: boolean; label: string; disabled?: boolean }) {

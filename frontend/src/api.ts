@@ -23,18 +23,22 @@ async function request<T>(path: string, init: RequestInit = {}, raw = false): Pr
   try {
     res = await fetch(path, { ...init, headers })
   } catch {
-    throw new ApiError(0, 'Cannot reach the server. Is the backend running?')
+    throw new ApiError(0, 'Cannot reach the server. Check that the host computer is on and the app is running, then try again.')
   }
   if (res.status === 401) {
     window.dispatchEvent(new Event(AUTH_EVENT))
     throw new ApiError(401, 'Access code required.')
   }
   if (!res.ok) {
-    let msg = `Request failed (${res.status})`
+    // The server's own messages are written for users; anything else (validation details,
+    // stack traces, proxy pages) is replaced with a plain message about what to do.
+    let msg = res.status === 413 ? 'That upload is too large. Try a smaller file or fewer files at once.'
+      : res.status === 422 ? "Some of the information sent wasn't valid. Check the inputs and try again."
+      : res.status >= 500 ? 'The server ran into a problem. Try again in a moment.'
+      : "That didn't work. Try again."
     try {
       const j = await res.json()
-      if (typeof j.detail === 'string') msg = j.detail
-      else if (Array.isArray(j.detail)) msg = j.detail.map((d: { msg: string }) => d.msg).join('; ')
+      if (typeof j.detail === 'string' && res.status !== 422) msg = j.detail
     } catch { /* not JSON */ }
     throw new ApiError(res.status, msg)
   }
