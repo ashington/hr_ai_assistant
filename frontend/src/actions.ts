@@ -1,5 +1,6 @@
 /** Workflows shared by the tabs and the Assistant chat. All state lives in the store. */
 import { api } from './api'
+import { roundScore } from './interviewScore'
 import { candidateName, candidateStatus, rankedCandidates, uid, useStore } from './store'
 import { ROUNDS, type Criterion, type JDForm, type ParsedFile, type Question, type Round, type RoundGrade } from './types'
 
@@ -133,9 +134,9 @@ export async function compareCandidates(ids: string[]) {
 }
 
 export async function generateQuestions(round: Round, count: number) {
-  const { jdText } = get()
+  const { jdText, criteria } = get()
   if (jdText.trim().length < 50) throw new Error('Add a job description first (Job tab).')
-  const out = await withBusy(`Writing ${count} ${round} questions…`, () => api.interview(jdText, round, count))
+  const out = await withBusy(`Writing ${count} ${round} questions…`, () => api.interview(jdText, round, count, criteria))
   get().set({ questions: { ...get().questions, [round]: out.questions } })
   return out.questions
 }
@@ -157,7 +158,7 @@ function gradedQuestionTexts(current: Question[], grade: RoundGrade): string[] {
   const texts = current.map((q) => q.question)
   const inList = new Set(texts)
   const orphans = Object.entries(grade.questions)
-    .filter(([text, q]) => !inList.has(text) && (q.rating || q.comment))
+    .filter(([text, q]) => !inList.has(text) && (q.score || q.comment))
     .map(([text]) => text)
   return [...texts, ...orphans]
 }
@@ -179,10 +180,15 @@ export async function downloadExcel() {
           .filter((r) => s.grades[c.id]?.[r])
           .map((r) => {
             const g = s.grades[c.id]![r]!
+            const qs = s.questions[r] ?? []
+            const score = roundScore(qs, g, s.criteria)  // the same numbers the Interviews tab shows
+            const criterionOf = new Map(qs.map((q) => [q.question, score.criterionOf.get(q.question) ?? null]))
             return [r, {
-              overall_rating: g.overall_rating, decision: g.decision, comments: g.comments,
-              questions: gradedQuestionTexts(s.questions[r] ?? [], g).map((text) => ({
-                question: text, rating: g.questions[text]?.rating ?? null, comment: g.questions[text]?.comment ?? '',
+              weighted_score: score.weighted, complete: score.complete, decision: g.decision, comments: g.comments,
+              criteria: score.criteria,
+              questions: gradedQuestionTexts(qs, g).map((text) => ({
+                question: text, criterion: criterionOf.get(text) ?? null,
+                score: g.questions[text]?.score ?? null, comment: g.questions[text]?.comment ?? '',
               })),
             }]
           }),
@@ -200,15 +206,23 @@ export async function downloadExcel() {
 }
 
 export function rowsAsTsv() {
-  const s = get()
   const header = ['Rank', 'Name', 'Email', 'Match %', 'Recommendation', ...ROUNDS, 'Status']
   const lines = exportRows().map(({ candidate: c, rank, status }) => {
-    const g = s.grades[c.id]
-    const round = (r: Round) => [g?.[r]?.overall_rating, g?.[r]?.decision].filter(Boolean).join(' / ')
+    const round = (r: Round) => roundSummary(c.id, r).join(' / ')
     return [rank ?? '', candidateName(c), c.result?.profile.email ?? '', c.result?.match_pct ?? '', c.result?.recommendation ?? '',
       ...ROUNDS.map(round), status].join('\t')
   })
   return [header.join('\t'), ...lines].join('\n')
+}
+
+/** "4.23/5" (or "4.23/5 provisional") and the decision, for one candidate's round; empty parts omitted. */
+export function roundSummary(candidateId: string, round: Round): string[] {
+  const s = get()
+  const g = s.grades[candidateId]?.[round]
+  if (!g) return []
+  const { weighted, complete } = roundScore(s.questions[round] ?? [], g, s.criteria)
+  const score = weighted == null ? '' : `${weighted.toFixed(2)}/5${complete ? '' : ' provisional'}`
+  return [score, g.decision ?? ''].filter(Boolean)
 }
 
 export function printView(target: NonNullable<ReturnType<typeof get>['print']>) {

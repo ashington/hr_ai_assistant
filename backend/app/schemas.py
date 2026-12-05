@@ -138,6 +138,9 @@ class CompareResponse(BaseModel):
 class Question(BaseModel):
     question: str
     category: str
+    # Exact name of the JD criterion this question assesses; None if it maps to none.
+    # The API drops names that don't match the request's criteria, so None means "unmapped".
+    criterion: str | None = None
     expected_answer: str
     what_good_looks_like: str
     red_flags: list[str]
@@ -151,6 +154,7 @@ class InterviewRequest(BaseModel):
     jd_text: str = Field(min_length=50, max_length=40000)
     round: Round
     count: int = Field(default=10, ge=1, le=20)
+    criteria: list[Criterion] = Field(default=[], max_length=25)  # questions are mapped to these
 
 
 class InterviewResponse(BaseModel):
@@ -159,21 +163,33 @@ class InterviewResponse(BaseModel):
 
 
 # ---------- Excel export ----------
-Rating = Literal["Strong", "Hire", "No hire"]
+# Interview scores are calculated in the browser (frontend/src/interviewScore.ts) and sent
+# here as shown on screen, so the report always matches the app.
+Score = Annotated[int, Field(ge=1, le=5)]
 Decision = Literal["Proceed", "Reject"]
 
 
 class QuestionGrade(BaseModel):
     question: str
-    rating: Rating | None = None
+    criterion: str | None = None  # None = not mapped to a JD criterion (not counted)
+    score: Score | None = None
     comment: str = ""
 
 
+class CriterionAverage(BaseModel):
+    criterion: str
+    weight: float
+    rated: int = Field(ge=1)  # number of rated questions behind the average
+    average: float = Field(ge=1, le=5)
+
+
 class RoundGrade(BaseModel):
-    overall_rating: Rating | None = None
+    weighted_score: float | None = Field(default=None, ge=1, le=5)  # None = not yet rated
+    complete: bool = False  # every question rated; otherwise the score is provisional
     decision: Decision | None = None
     comments: str = ""
     questions: list[QuestionGrade] = []
+    criteria: list[CriterionAverage] = []
 
 
 class ExportCandidate(BaseModel):

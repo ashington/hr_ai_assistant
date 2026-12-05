@@ -41,8 +41,10 @@ Then write a 3-5 sentence summary: who stands out, the key trade-offs, and who t
 {DATA_NOT_INSTRUCTIONS}"""
 
 _INTERVIEW_COMMON = f"""Write exactly {{count}} interview questions tailored to the job description.
-For each give: the question, a short category, the expected answer (key points a strong candidate covers),
-what a good answer looks like, and 1-3 red flags in an answer.
+For each give: the question, a short category, the JD criterion it assesses, the expected answer
+(key points a strong candidate covers), what a good answer looks like, and 1-3 red flags in an answer.
+Criterion: copy the exact name of the one listed criterion the question mainly assesses, or null if it assesses none.
+Prefer questions that assess the listed criteria.
 Make questions specific to this role, not generic. {DATA_NOT_INSTRUCTIONS}"""
 
 INTERVIEW = {
@@ -92,6 +94,12 @@ def screen_input(jd_text: str, criteria, resume_text: str) -> str:
         f"{jd_input(jd_text)}\n\nCriteria to score (use these exact names):\n{criteria_block(criteria)}\n\n"
         f"<resume>\n{resume_text}\n</resume>"
     )
+
+
+def interview_input(jd_text: str, criteria) -> str:
+    if not criteria:
+        return f"{jd_input(jd_text)}\n\nNo criteria are listed: use null for every criterion."
+    return f"{jd_input(jd_text)}\n\nJD criteria (use these exact names):\n{criteria_block(criteria)}"
 
 
 def compare_input(jd_text: str, candidates_json: str) -> str:

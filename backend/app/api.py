@@ -14,7 +14,7 @@ from .schemas import (
     InterviewOut, InterviewRequest, InterviewResponse, JDAnalyzeRequest, JDGenerateOut,
     JDGenerateRequest, ParsedFile, RankedCandidate, ScreenOut, ScreenRequest, ScreenResult,
 )
-from .scoring import build_result, normalize_weights, rank_results
+from .scoring import build_result, map_questions, normalize_weights, rank_results
 
 router = APIRouter(prefix="/api")
 
@@ -123,10 +123,11 @@ async def compare(req: CompareRequest, llm: LLM = Depends(get_llm)):
 @router.post("/interview", response_model=InterviewResponse)
 async def interview(req: InterviewRequest, llm: LLM = Depends(get_llm)):
     system = prompts.INTERVIEW[req.round].format(count=req.count)
-    out = await llm.generate(system, prompts.jd_input(req.jd_text), InterviewOut, task=f"interview_{req.round}")
+    criteria = normalize_weights(req.criteria)
+    out = await llm.generate(system, prompts.interview_input(req.jd_text, criteria), InterviewOut, task=f"interview_{req.round}")
     if not out.questions:
         raise HTTPException(502, "The model returned no questions. Try again.")
-    return InterviewResponse(round=req.round, questions=out.questions[: req.count])
+    return InterviewResponse(round=req.round, questions=map_questions(out.questions[: req.count], criteria))
 
 
 @router.post("/export/excel")

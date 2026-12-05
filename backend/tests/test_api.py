@@ -1,6 +1,7 @@
 import io
 from pathlib import Path
 
+import pytest
 from openpyxl import load_workbook
 
 from app.config import get_settings
@@ -91,26 +92,61 @@ def test_interview_truncates_to_count(client):
     assert client.post("/api/interview", json={"jd_text": JD, "round": "R1", "count": 21}).status_code == 422
 
 
+def test_interview_maps_questions_to_criteria(client, fake_llm):
+    out = client.post("/api/interview", json={"jd_text": JD, "round": "R1", "count": 4, "criteria": CRIT}).json()
+    # exact name kept, case fixed to the JD's spelling, unknown name and null both become unmapped
+    assert [q["criterion"] for q in out["questions"]] == ["PostgreSQL", "Python backend development", None, None]
+    assert "PostgreSQL (must, weight 30%)" in fake_llm.calls[-1][1]
+
+
+def test_interview_without_criteria_maps_nothing(client):
+    out = client.post("/api/interview", json={"jd_text": JD, "round": "R3", "count": 4}).json()
+    assert all(q["criterion"] is None for q in out["questions"])
+
+
 def test_excel_export(client):
     r = screen(client, "c1")
+    r1 = {
+        "weighted_score": 4.28, "complete": False, "decision": "Proceed", "comments": "Great",
+        "questions": [
+            {"question": "Q1", "criterion": "PostgreSQL", "score": 4, "comment": "ok"},
+            {"question": "Q2", "criterion": None, "score": 2, "comment": ""},
+            {"question": "Q3", "criterion": "PostgreSQL", "score": None, "comment": ""},
+        ],
+        "criteria": [{"criterion": "PostgreSQL", "weight": 30, "rated": 1, "average": 4}],
+    }
     body = {
         "job_title": "Backend",
         "candidates": [
-            {"candidate_id": "c1", "filename": "a.pdf", "rank": 1, "status": "Offer recommended", "result": r,
-             "rounds": {"R1": {"overall_rating": "Strong", "decision": "Proceed", "comments": "Great",
-                               "questions": [{"question": "Q1", "rating": "Hire", "comment": "ok"}]}}},
+            {"candidate_id": "c1", "filename": "a.pdf", "rank": 1, "status": "Proceed to R2", "result": r, "rounds": {"R1": r1}},
             {"candidate_id": "c2", "filename": "b.pdf", "status": "Not screened"},
         ],
     }
     resp = client.post("/api/export/excel", json=body)
     assert resp.status_code == 200 and "attachment" in resp.headers["content-disposition"]
     wb = load_workbook(io.BytesIO(resp.content))
-    assert wb.sheetnames == ["Candidates", "Criterion Scores", "Interview Notes", "About"]
+    assert wb.sheetnames == ["Candidates", "Criterion Scores", "Interview Notes", "Interview Scores", "About"]
     ws = wb["Candidates"]
     headers = [c.value for c in ws[1]]
     row = dict(zip(headers, [c.value for c in ws[2]]))
-    assert row["Name"] == "Ann" and row["Match %"] == 0.75 and row["R1 rating"] == "Strong"
-    assert wb["Criterion Scores"].max_row == 4 and wb["Interview Notes"]["D2"].value == "Q1"
+    assert row["Name"] == "Ann" and row["Match %"] == 0.75 and row["R1 score (1-5)"] == 4.28 and row["R1 decision"] == "Proceed"
+    assert wb["Criterion Scores"].max_row == 4
+    notes = [[c.value for c in row] for row in wb["Interview Notes"].iter_rows(min_row=2)]
+    assert notes == [["Ann", "R1", 1, "Q1", "PostgreSQL", 4, "ok"], ["Ann", "R1", 2, "Q2", "Not mapped (not counted)", 2, None]]
+    scores = [[c.value for c in row] for row in wb["Interview Scores"].iter_rows(min_row=2)]
+    assert scores[0] == ["Ann", "R1", "PostgreSQL", 0.3, 1, 4]
+    assert scores[1][2].startswith("Weighted score (provisional") and scores[1][5] == 4.28
+
+
+@pytest.mark.parametrize("bad", [
+    {"questions": [{"question": "Q", "score": 6}]},
+    {"questions": [{"question": "Q", "score": 0}]},
+    {"questions": [{"question": "Q", "score": 3.5}]},
+    {"weighted_score": 5.5},
+])
+def test_excel_export_rejects_out_of_range_scores(client, bad):
+    body = {"candidates": [{"candidate_id": "c1", "rounds": {"R1": bad}}]}
+    assert client.post("/api/export/excel", json=body).status_code == 422
 
 
 def test_access_code_enforced(monkeypatch):

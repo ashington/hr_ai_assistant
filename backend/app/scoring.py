@@ -1,5 +1,5 @@
 """Deterministic scoring: everything numeric is done here, never by the LLM."""
-from .schemas import Criterion, CriterionScore, Recommendation, ScreenOut, ScreenResult
+from .schemas import Criterion, CriterionScore, Question, Recommendation, ScreenOut, ScreenResult
 
 MUST_HAVE_GAP_SCORE = 3  # a must-have scored at or below this is a gap
 STRONG_FIT_MIN_PCT = 80.0  # defaults; the API passes the configured values
@@ -109,3 +109,10 @@ def _band(rec: Recommendation, strong_min: float, possible_min: float) -> str:
 def rank_results(results: list[ScreenResult]) -> list[ScreenResult]:
     """Highest match first; ties broken by fewer must-have gaps, then name."""
     return sorted(results, key=lambda r: (-r.match_pct, len(r.must_have_gaps), r.profile.name.lower()))
+
+
+def map_questions(questions: list[Question], criteria: list[Criterion]) -> list[Question]:
+    """Snap each question's criterion to the exact JD criterion name (case/space-insensitive).
+    A name that matches no criterion becomes None, so the UI flags it instead of guessing a weight."""
+    names = {_key(c.name): c.name for c in criteria}
+    return [q.model_copy(update={"criterion": names.get(_key(q.criterion or ""))}) for q in questions]

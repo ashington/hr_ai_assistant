@@ -6,7 +6,7 @@ A one-screen recruitment assistant that runs **entirely on your own Mac** using 
 - **Screening**: each resume gets a match %, a Strong / Possible / Not-a-fit verdict, strengths, gaps, red flags and an **evidence quote for every score**
 - **Compare & rank**: ranking, a short reason for each position, and a criteria heatmap
 - **Assistant chat**: drop a JD + resumes and get the ranked report in one go
-- **Interviews**: R1 technical, R2 behavioural & case study, R3 HR; up to 20 questions per round with expected answers, a Strong / Hire / No-hire checklist per question, and a Proceed / Reject verdict per round
+- **Interviews**: R1 technical, R2 behavioural & case study, R3 HR; up to 20 questions per round with expected answers, each tied to a JD criterion and scored 1–5, a JD-weighted round score, and a Proceed / Reject decision per round
 - **Exports**: Excel report (candidates, criterion scores, interview notes) and PDF reports/scorecards via the browser's print dialog
 
 **Nothing is stored on the server.** Session data lives in the browser tab (`sessionStorage`): a refresh keeps it, closing the tab clears it. Use synthetic data only; see `sample-data/`.
@@ -111,6 +111,12 @@ Check Tailscale's current free-plan terms before you share the link. **Upgrade p
 5. If any must-have scores ≤ 3, a "Strong fit" is lowered to "Possible fit", the gap is flagged and the reason is shown.
 6. Ranking = match %, then fewer must-have gaps, then name. The model only scores criteria and writes the explanations.
 
+**Interview rounds.** When the model writes questions it tags each one with a JD criterion; names that don't match a criterion become "Not mapped" (flagged in the UI, editable per question).
+Interviewers score each answer 1 (Poor) to 5 (Excellent). The round score is calculated in `frontend/src/interviewScore.ts`:
+questions are averaged per criterion, then `Σ(average × JD weight) / Σ(weights of criteria with a rated question)`, shown to 2 decimals.
+Unrated and unmapped questions are left out; until every question is rated the score is marked provisional. Proceed / Reject stays a manual decision.
+The Excel export receives the same numbers the screen shows.
+
 Tune quality in this order: prompts in `backend/app/prompts.py` → model → temperature.
 
 ## 6. Project layout
@@ -144,7 +150,7 @@ cd backend && .venv/bin/python -m pytest -q
 ```
 
 ```bash
-cd frontend && npm run build
+cd frontend && npm test && npm run build
 ```
 
 ## Known limits (POC)

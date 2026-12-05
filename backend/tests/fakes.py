@@ -44,6 +44,10 @@ class FakeLLM:
             ids = [l.split('"')[3] for l in prompt.splitlines() if '"candidate_id"' in l]
             return CompareOut(rationales=[RankRationale(candidate_id=i, rationale=f"why {i}") for i in ids], summary="Summary.")
         if schema is InterviewOut:
-            q = Question(question="Q?", category="Tech", expected_answer="A", what_good_looks_like="G", red_flags=["R"])
-            return InterviewOut(questions=[q] * 25)
+            # cycles through: exact name, different case, unknown name, none
+            crit = ["PostgreSQL", "python BACKEND development", "Rust", None]
+            return InterviewOut(questions=[
+                Question(question=f"Q{i}?", category="Tech", criterion=crit[i % 4], expected_answer="A", what_good_looks_like="G", red_flags=["R"])
+                for i in range(25)
+            ])
         raise AssertionError(schema)

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 import type {
-  Candidate, ChatMessage, CompareResponse, Criterion, Question, Round, RoundGrade,
+  Candidate, ChatMessage, CompareResponse, Criterion, Question, Round, RoundGrade, Score,
 } from './types'
 import { ROUNDS } from './types'
 
@@ -38,13 +38,15 @@ interface Actions {
   updateCandidate: (id: string, p: Partial<Candidate>) => void
   removeCandidate: (id: string) => void
   setGrade: (candidateId: string, round: Round, p: Partial<RoundGrade>) => void
-  setQuestionGrade: (candidateId: string, round: Round, question: string, p: { rating?: RoundGrade['overall_rating']; comment?: string }) => void
+  setQuestionGrade: (candidateId: string, round: Round, question: string, p: { score?: Score | null; comment?: string }) => void
+  /** Maps a question to a JD criterion for this round (shared by all candidates). */
+  setQuestionCriterion: (round: Round, question: string, criterion: string | null) => void
   addChat: (m: Omit<ChatMessage, 'id'>) => string
   updateChat: (id: string, p: Partial<ChatMessage>) => void
   clearSession: () => void
 }
 
-export const emptyGrade = (): RoundGrade => ({ overall_rating: null, decision: null, comments: '', questions: {} })
+export const emptyGrade = (): RoundGrade => ({ decision: null, comments: '', questions: {} })
 
 const initial: SessionState = {
   tab: 'assistant',
@@ -85,10 +87,14 @@ export const useStore = create<SessionState & Actions>()(
       setQuestionGrade: (cid, round, question, p) =>
         set((s) => {
           const prev = s.grades[cid]?.[round] ?? emptyGrade()
-          const q = prev.questions[question] ?? { rating: null, comment: '' }
+          const q = prev.questions[question] ?? { score: null, comment: '' }
           const next = { ...prev, questions: { ...prev.questions, [question]: { ...q, ...p } } }
           return { grades: { ...s.grades, [cid]: { ...s.grades[cid], [round]: next } } }
         }),
+      setQuestionCriterion: (round, question, criterion) =>
+        set((s) => ({
+          questions: { ...s.questions, [round]: (s.questions[round] ?? []).map((q) => (q.question === question ? { ...q, criterion } : q)) },
+        })),
       addChat: (m) => {
         const id = uid()
         set((s) => ({ chat: [...s.chat, { ...m, id }] }))
@@ -102,6 +108,21 @@ export const useStore = create<SessionState & Actions>()(
       // sessionStorage: survives a refresh, cleared when the tab is closed. Nothing goes to the server.
       storage: createJSONStorage(() => sessionStorage),
       partialize: ({ busy: _b, print: _p, ...rest }) => rest,
+      // v1: Strong/Hire/No hire ratings became 1-5 scores. Old ratings can't be converted
+      // meaningfully, so they are cleared; notes, comments and decisions are kept.
+      version: 1,
+      migrate: (state, version) => {
+        const s = state as SessionState
+        if (version < 1) {
+          for (const rounds of Object.values(s.grades ?? {})) {
+            for (const g of Object.values(rounds) as (RoundGrade & { overall_rating?: unknown })[]) {
+              delete g.overall_rating
+              for (const [text, q] of Object.entries(g.questions)) g.questions[text] = { score: null, comment: q.comment ?? '' }
+            }
+          }
+        }
+        return s
+      },
     },
   ),
 )

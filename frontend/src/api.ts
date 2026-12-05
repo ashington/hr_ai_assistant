@@ -70,8 +70,8 @@ export const api = {
   screen: (body: { jd_text: string; criteria: Criterion[]; resume_text: string; candidate_id: string; filename: string }) =>
     post<ScreenResult>('/api/screen', body),
   compare: (jd_text: string, results: ScreenResult[]) => post<CompareResponse>('/api/compare', { jd_text, results }),
-  interview: (jd_text: string, round: Round, count: number) =>
-    post<{ round: Round; questions: Question[] }>('/api/interview', { jd_text, round, count }),
+  interview: (jd_text: string, round: Round, count: number, criteria: Criterion[]) =>
+    post<{ round: Round; questions: Question[] }>('/api/interview', { jd_text, round, count, criteria }),
   exportExcel: (body: unknown) =>
     request<Blob>('/api/export/excel', { method: 'POST', body: JSON.stringify(body) }, true),
 }

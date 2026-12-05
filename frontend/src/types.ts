@@ -1,7 +1,8 @@
 export type CriterionType = 'must' | 'nice'
 export type Recommendation = 'Strong fit' | 'Possible fit' | 'Not a fit'
 export type Round = 'R1' | 'R2' | 'R3'
-export type Rating = 'Strong' | 'Hire' | 'No hire'
+/** Interview question score: 1 Poor … 5 Excellent (labels in interviewScore.ts) */
+export type Score = 1 | 2 | 3 | 4 | 5
 export type Decision = 'Proceed' | 'Reject'
 
 export const ROUNDS: Round[] = ['R1', 'R2', 'R3']
@@ -10,7 +11,6 @@ export const ROUND_LABEL: Record<Round, string> = {
   R2: 'R2 · Behavioural & case study',
   R3: 'R3 · HR',
 }
-export const RATINGS: Rating[] = ['Strong', 'Hire', 'No hire']
 
 export interface Criterion { name: string; type: CriterionType; weight: number }
 
@@ -60,15 +60,17 @@ export interface CompareResponse { ranking: RankedCandidate[]; summary: string }
 export interface Question {
   question: string
   category: string
+  /** JD criterion this question counts towards; null/missing = not mapped (flagged, not counted) */
+  criterion?: string | null
   expected_answer: string
   what_good_looks_like: string
   red_flags: string[]
 }
 
-export interface QuestionGrade { rating: Rating | null; comment: string }
+export interface QuestionGrade { score: Score | null; comment: string }
 
+/** The round's weighted score isn't stored: it's always recalculated (interviewScore.roundScore). */
 export interface RoundGrade {
-  overall_rating: Rating | null
   decision: Decision | null
   comments: string
   /** keyed by question text, so regenerating questions doesn't misalign grades (old ones still export: see actions.gradedQuestionTexts) */

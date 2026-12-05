@@ -1,12 +1,11 @@
 import { useState } from 'react'
-import { downloadExcel, exportRows, rowsAsTsv } from '../actions'
+import { downloadExcel, exportRows, roundSummary, rowsAsTsv } from '../actions'
 import { Button, Card, Empty, ErrorText, PageHeader, RecBadge, useAction } from '../components/ui'
 import { candidateName, useStore } from '../store'
 import { ROUNDS } from '../types'
 
 export function ExportTab() {
-  const { grades } = useStore()
-  useStore((s) => s.candidates) // re-render on changes
+  useStore() // subscribe: rows and round scores below read the latest grades, questions and criteria
   const rows = exportRows()
   const { run, error, busy } = useAction()
   const [copied, setCopied] = useState(false)
@@ -35,7 +34,7 @@ export function ExportTab() {
                   <td className="py-2 font-medium">{candidateName(c)}</td>
                   <td className="py-2 tabular-nums">{c.result ? `${Math.round(c.result.match_pct)}%` : '—'}</td>
                   <td className="py-2">{c.result ? <RecBadge rec={c.result.recommendation} /> : '—'}</td>
-                  {ROUNDS.map((r) => <td key={r} className="py-2 text-xs">{[grades[c.id]?.[r]?.overall_rating, grades[c.id]?.[r]?.decision].filter(Boolean).join(' · ') || '—'}</td>)}
+                  {ROUNDS.map((r) => <td key={r} className="py-2 text-xs">{roundSummary(c.id, r).join(' · ') || '—'}</td>)}
                   <td className="py-2 text-xs text-slate-600">{status}</td>
                 </tr>
               ))}

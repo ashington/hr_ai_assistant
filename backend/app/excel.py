@@ -7,12 +7,13 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from .schemas import ExportRequest, Round
+from .schemas import ExportRequest, Round, RoundGrade
 
 ROUNDS: tuple[str, ...] = get_args(Round)
 
 FONT = "Arial"
 HEADER_FILL = PatternFill("solid", fgColor="1F3864")
+UNMAPPED = "Not mapped (not counted)"
 REC_FILL = {"Strong fit": "C6EFCE", "Possible fit": "FFEB9C", "Not a fit": "FFC7CE"}
 
 CANDIDATE_COLUMNS = [
@@ -20,7 +21,7 @@ CANDIDATE_COLUMNS = [
     ("Experience (yrs)", 11), ("Current title", 24), ("Key skills", 40), ("Match %", 9),
     ("Recommendation", 14), ("Must-have gaps", 28), ("Strengths", 45), ("Gaps", 45),
     ("Summary", 55),
-    *[(f"{rnd} {field}", width) for rnd in ROUNDS for field, width in (("rating", 10), ("decision", 10), ("comments", 35))],
+    *[(f"{rnd} {field}", width) for rnd in ROUNDS for field, width in (("score (1-5)", 10), ("decision", 10), ("comments", 35))],
     ("Status", 18), ("File", 24),
 ]
 _COL = {name: i for i, (name, _) in enumerate(CANDIDATE_COLUMNS, 1)}
@@ -52,11 +53,24 @@ def _style_rows(ws):
         ws.auto_filter.ref = ws.dimensions
 
 
+def _round_scores(ws, name: str, rnd: str, g: RoundGrade):
+    """Criterion averages behind a round's weighted score, then the score itself."""
+    for a in g.criteria:
+        ws.append([name, rnd, a.criterion, a.weight / 100, a.rated, a.average])
+        ws.cell(row=ws.max_row, column=4).number_format = "0%"
+        ws.cell(row=ws.max_row, column=6).number_format = "0.00"
+    if g.weighted_score is not None:
+        label = "Weighted score" + ("" if g.complete else " (provisional: not all questions rated)")
+        ws.append([name, rnd, label, None, sum(a.rated for a in g.criteria), g.weighted_score])
+        ws.cell(row=ws.max_row, column=6).number_format = "0.00"
+
+
 def build_report(req: ExportRequest) -> bytes:
     wb = Workbook()
     ws = _sheet(wb, "Candidates", CANDIDATE_COLUMNS, first=True)
     crit = _sheet(wb, "Criterion Scores", [("Candidate", 22), ("Criterion", 32), ("Type", 8), ("Weight %", 9), ("Score (0-10)", 11), ("Evidence", 80)])
-    notes = _sheet(wb, "Interview Notes", [("Candidate", 22), ("Round", 7), ("#", 5), ("Question", 70), ("Rating", 10), ("Comment", 60)])
+    notes = _sheet(wb, "Interview Notes", [("Candidate", 22), ("Round", 7), ("#", 5), ("Question", 70), ("JD criterion", 28), ("Score (1-5)", 10), ("Comment", 60)])
+    iscores = _sheet(wb, "Interview Scores", [("Candidate", 22), ("Round", 7), ("JD criterion", 32), ("Weight %", 9), ("Questions rated", 10), ("Average (1-5)", 11)])
 
     cands = sorted(req.candidates, key=lambda c: (c.rank is None, c.rank or 0, -(c.result.match_pct if c.result else 0)))
     for c in cands:
@@ -72,10 +86,12 @@ def build_report(req: ExportRequest) -> bytes:
         ]
         for rnd in ROUNDS:
             g = c.rounds.get(rnd)
-            row += [g.overall_rating if g else None, g.decision if g else None, g.comments if g else None]
+            row += [g.weighted_score if g else None, g.decision if g else None, g.comments if g else None]
         row += [c.status, c.filename]
         ws.append(row)
         ws.cell(row=ws.max_row, column=_COL["Match %"]).number_format = "0.0%"
+        for rnd in ROUNDS:
+            ws.cell(row=ws.max_row, column=_COL[f"{rnd} score (1-5)"]).number_format = "0.00"
         if r:
             ws.cell(row=ws.max_row, column=_COL["Recommendation"]).fill = PatternFill("solid", fgColor=REC_FILL[r.recommendation])
             for s in r.criterion_scores:
@@ -85,10 +101,11 @@ def build_report(req: ExportRequest) -> bytes:
             g = c.rounds.get(rnd)
             if g:
                 for i, q in enumerate(g.questions, 1):
-                    if q.rating or q.comment:
-                        notes.append([name, rnd, i, q.question, q.rating, q.comment])
+                    if q.score or q.comment:
+                        notes.append([name, rnd, i, q.question, q.criterion or UNMAPPED, q.score, q.comment])
+                _round_scores(iscores, name, rnd, g)
 
-    for sheet in (ws, crit, notes):
+    for sheet in (ws, crit, notes, iscores):
         _style_rows(sheet)
 
     info = wb.create_sheet("About")

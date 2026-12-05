@@ -4,6 +4,7 @@ import { CandidateReport } from '../tabs/CandidatesTab'
 import { ComparisonView } from '../tabs/CompareTab'
 import { ROUND_LABEL } from '../types'
 import { MatchCircle, RecBadge } from './ui'
+import { isScore, questionCriterion, roundScore, SCORE_LABEL } from '../interviewScore'
 
 /** Rendered only when printing (see index.css). */
 export function PrintRoot() {
@@ -38,25 +39,28 @@ export function PrintRoot() {
   const c = s.candidates.find((x) => x.id === t.candidateId)
   const qs = s.questions[t.round] ?? []
   const g = (c && s.grades[c.id]?.[t.round]) || emptyGrade()
+  const sc = roundScore(qs, g, s.criteria)
   return (
     <div className="text-sm">
       {header(`${ROUND_LABEL[t.round]} scorecard${c ? `: ${candidateName(c)}` : ''}`)}
       {qs.map((q, i) => {
         const qg = g.questions[q.question]
+        const crit = questionCriterion(q, s.criteria)
         return (
           <div key={i} className="avoid-break mb-4 border-b border-slate-200 pb-3">
-            <div className="font-semibold">Q{i + 1}. {q.question} <span className="font-normal text-slate-500">({q.category})</span></div>
+            <div className="font-semibold">Q{i + 1}. {q.question} <span className="font-normal text-slate-500">({q.category} · {crit ? crit.name : 'not mapped to a JD criterion'})</span></div>
             <div className="mt-1"><b>Expected:</b> {q.expected_answer}</div>
             <div><b>Good answer:</b> {q.what_good_looks_like}</div>
             <div><b>Red flags:</b> {q.red_flags.join('; ')}</div>
             <div className="mt-1.5 rounded bg-slate-50 p-2">
-              <b>Rating:</b> {qg?.rating ?? '☐ Strong  ☐ Hire  ☐ No hire'} &nbsp; <b>Notes:</b> {qg?.comment || '______________________________'}
+              <b>Score:</b> {isScore(qg?.score) ? `${qg.score}/5 (${SCORE_LABEL[qg.score]})` : '☐1  ☐2  ☐3  ☐4  ☐5'} &nbsp; <b>Notes:</b> {qg?.comment || '______________________________'}
             </div>
           </div>
         )
       })}
       <div className="avoid-break mt-4 rounded border border-slate-300 p-3">
-        <div><b>Overall rating:</b> {g.overall_rating ?? '☐ Strong  ☐ Hire  ☐ No hire'}</div>
+        <div><b>Weighted score:</b> {sc.weighted == null ? 'Not yet rated' : `${sc.weighted.toFixed(2)} / 5${sc.complete ? '' : ` (provisional: ${sc.rated}/${sc.total} questions rated)`}`}</div>
+        <div className="text-xs text-slate-500">1 Poor · 2 Below expectations · 3 Meets expectations · 4 Good · 5 Excellent. Weighted by JD criterion; unmapped questions not counted.</div>
         <div><b>Decision:</b> {g.decision ?? '☐ Proceed  ☐ Reject'}</div>
         <div><b>Comments:</b> {g.comments || '_______________________________________________'}</div>
       </div>

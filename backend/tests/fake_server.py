@@ -55,8 +55,10 @@ class KeywordLLM:
             return CompareOut(rationales=[RankRationale(candidate_id=i, rationale="(demo) ranked by keyword score") for i in ids], summary="Demo comparison.")
         if schema is InterviewOut:
             n = int(re.search(r"exactly (\d+)", system).group(1))
-            return InterviewOut(questions=[Question(question=f"Demo question {i + 1}?", category="Demo", expected_answer="Key points…",
-                                                    what_good_looks_like="Specific examples", red_flags=["Vague answer"]) for i in range(n)])
+            names = re.findall(r"^- (.+?) \((?:must|nice), weight", prompt, re.M) or [None]
+            return InterviewOut(questions=[Question(question=f"Demo question {i + 1}?", category="Demo", criterion=names[i % len(names)],
+                                                    expected_answer="Key points…", what_good_looks_like="Specific examples",
+                                                    red_flags=["Vague answer"]) for i in range(n)])
         raise AssertionError(schema)
 
 
