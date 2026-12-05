@@ -1,9 +1,18 @@
 import { useState } from 'react'
-import { downloadExcel, exportRows, rowsAsTsv } from '../actions'
+import { downloadExcel, exportRows, printView, rowsAsTsv } from '../actions'
 import { Button, Card, Empty, ErrorText, PageHeader, Pill, RecBadge, useAction } from '../components/ui'
 import { roundScore } from '../interviewScore'
 import { candidateName, useStore } from '../store'
 import { ROUND_LABEL, ROUNDS, type Round } from '../types'
+
+/** The sheets backend/app/excel.py writes. */
+const SHEETS: [string, string][] = [
+  ['Candidates', 'one row per candidate in ranking order: contact details, match %, verdict, strengths, gaps, round scores and decisions'],
+  ['Criterion Scores', 'each screening criterion with its score and the resume evidence'],
+  ['Interview Notes', 'rated questions with scores and your notes'],
+  ['Interview Scores', 'the criterion averages behind each round score'],
+  ['About', 'job title and date generated'],
+]
 
 const SUBTITLE = 'Download the candidate report as Excel: details, screening scores, evidence and interview notes. Nothing is stored on the server, so download before closing the tab.'
 
@@ -12,19 +21,63 @@ export function ExportTab() {
   const rows = exportRows()
   const { run, error, busy } = useAction()
   const [copied, setCopied] = useState(false)
+  const [copyError, setCopyError] = useState<string | null>(null)
+  const [saved, setSaved] = useState<string | null>(null)
+  const screened = rows.filter((r) => r.candidate.result && r.rank)
+  const copy = async () => {
+    setCopyError(null)
+    try {
+      await navigator.clipboard.writeText(rowsAsTsv())
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2500)
+    } catch {
+      setCopyError("Couldn't copy to the clipboard. Allow clipboard access for this page, or use the Excel report instead.")
+    }
+  }
   if (!rows.length) return <div className="space-y-5"><PageHeader title="Export" subtitle={SUBTITLE} /><Empty>No candidates yet.</Empty></div>
   return (
     <div className="space-y-5">
       <PageHeader title="Export" subtitle={SUBTITLE} />
-      <Card>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button disabled={busy} onClick={() => run(downloadExcel)}>Download Excel</Button>
-          <Button variant="secondary" onClick={async () => { await navigator.clipboard.writeText(rowsAsTsv()); setCopied(true); setTimeout(() => setCopied(false), 1500) }}>
-            {copied ? 'Copied ✓' : 'Copy as table'}
-          </Button>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Card title="Consolidated Excel report">
+          <p className="text-sm text-slate-600">One .xlsx file for all {rows.length} candidates, ready to filter and share. It contains:</p>
+          <ul className="mt-2 space-y-1 text-sm text-slate-700">
+            {SHEETS.map(([name, what]) => <li key={name}><span className="font-medium">{name}</span><span className="text-slate-500">: {what}</span></li>)}
+          </ul>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Button disabled={busy} onClick={() => { setSaved(null); run(async () => setSaved(await downloadExcel())) }}>Download Excel report</Button>
+            {saved && <span role="status" className="text-sm text-emerald-700">✓ Downloaded {saved}</span>}
+          </div>
+          <ErrorText error={error} />
+        </Card>
+
+        <div className="space-y-5">
+          <Card title="Individual candidate reports">
+            {screened.length ? (
+              <>
+                <p className="mb-2 text-sm text-slate-600">A printable PDF per screened candidate: profile, criteria scores with evidence, strengths and gaps.</p>
+                <ul className="divide-y divide-slate-100">
+                  {screened.map(({ candidate: c, rank }) => (
+                    <li key={c.id} className="flex items-center gap-3 py-1.5">
+                      <span className="w-7 text-xs tabular-nums text-slate-400">#{rank}</span>
+                      <span className="min-w-0 flex-1 text-sm font-medium text-slate-800 wrap-anywhere">{candidateName(c)}</span>
+                      <Button variant="secondary" className="px-2.5! py-1!" onClick={() => printView({ kind: 'candidate', id: c.id })}>PDF</Button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : <p className="text-sm text-slate-500">Screen candidates first; each screened candidate gets a PDF report.</p>}
+          </Card>
+          <Card title="Copy summary table">
+            <p className="text-sm text-slate-600">Copies the preview below as plain rows to paste into an email or spreadsheet.</p>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <Button variant="secondary" onClick={copy}>Copy as table</Button>
+              {copied && <span role="status" className="text-sm text-emerald-700">✓ Copied {rows.length} row{rows.length > 1 ? 's' : ''}</span>}
+            </div>
+            <ErrorText error={copyError} />
+          </Card>
         </div>
-        <ErrorText error={error} />
-      </Card>
+      </div>
 
       <section aria-labelledby="preview-title" className="rounded-xl border border-slate-200 bg-slate-50/60 p-5">
         <div className="mb-3">

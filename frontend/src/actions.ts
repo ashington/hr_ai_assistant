@@ -256,7 +256,9 @@ export async function downloadExcel() {
   }
   const blob = await withBusy('Building Excel report…', () => api.exportExcel(body))
   const safe = (s.jobTitle || 'candidates').replace(/[^\w-]+/g, '_').slice(0, 40)
-  saveBlob(blob, `${safe}_report_${new Date().toISOString().slice(0, 10)}.xlsx`)
+  const filename = `${safe}_report_${new Date().toISOString().slice(0, 10)}.xlsx`
+  saveBlob(blob, filename)
+  return filename
 }
 
 export function rowsAsTsv() {
