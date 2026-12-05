@@ -3,9 +3,11 @@ import { errMsg } from '../actions'
 import { useStore } from '../store'
 import type { Recommendation } from '../types'
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
+type Variant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger'
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-indigo-600 text-white hover:bg-indigo-700 disabled:bg-indigo-300',
+  /** the main action when it repeats on every row (lighter than primary) */
+  accent: 'bg-white text-indigo-700 border border-indigo-300 hover:bg-indigo-50 disabled:text-slate-400',
   secondary: 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 disabled:text-slate-400',
   ghost: 'text-slate-600 hover:bg-slate-100 disabled:text-slate-300',
   danger: 'text-rose-600 hover:bg-rose-50 disabled:text-rose-300',
@@ -77,9 +79,11 @@ export function ScoreBar({ score }: { score: number }) {
   )
 }
 
-export function MatchCircle({ pct }: { pct: number }) {
-  const color = pct >= 75 ? 'text-emerald-600' : pct >= 50 ? 'text-amber-600' : 'text-rose-600'
-  return <div className={`text-2xl font-bold tabular-nums ${color}`}>{Math.round(pct)}%</div>
+/** Match % in the colour of its verdict, so number and badge always agree. */
+export const PCT_COLOR: Record<Recommendation, string> = { 'Strong fit': 'text-emerald-600', 'Possible fit': 'text-amber-600', 'Not a fit': 'text-rose-600' }
+
+export function MatchCircle({ pct, rec }: { pct: number; rec: Recommendation }) {
+  return <div className={`text-2xl font-bold tabular-nums ${PCT_COLOR[rec]}`}>{Math.round(pct)}%</div>
 }
 
 export function ErrorText({ error }: { error: string | null }) {

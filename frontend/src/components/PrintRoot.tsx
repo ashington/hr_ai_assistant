@@ -30,7 +30,7 @@ export function PrintRoot() {
     return (
       <div>
         {header(`Screening report: ${candidateName(c)}`)}
-        <div className="mb-4 flex items-center gap-4"><MatchCircle pct={c.result.match_pct} /><RecBadge rec={c.result.recommendation} /></div>
+        <div className="mb-4 flex items-center gap-4"><MatchCircle pct={c.result.match_pct} rec={c.result.recommendation} /><RecBadge rec={c.result.recommendation} /></div>
         <CandidateReport c={c} />
         {footer}
       </div>

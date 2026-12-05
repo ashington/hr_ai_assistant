@@ -1,7 +1,7 @@
 import { TYPE_LABEL } from '../criteria'
 import { useState } from 'react'
 import { addResumes, printView, screenCandidates } from '../actions'
-import { Button, Card, Empty, ErrorText, FileDrop, List, MatchCircle, PageHeader, Pill, RecBadge, ScoreBar, useAction } from '../components/ui'
+import { Button, Card, Empty, ErrorText, FileDrop, List, PageHeader, PCT_COLOR, Pill, RecBadge, ScoreBar, useAction } from '../components/ui'
 import { candidateName, candidateStatus, rankedCandidates, useStore } from '../store'
 import type { Candidate, ParsedFile } from '../types'
 
@@ -48,39 +48,59 @@ export function CandidatesTab() {
   )
 }
 
+/**
+ * One candidate. Same layout for every card: the match % on the left as the main scanning point;
+ * rank, name and verdict together; a quieter line of supporting details (role, experience,
+ * location, status); missing must-haves when there are any; actions on the right with
+ * View report (or Screen, before screening) as the main one.
+ */
 function CandidateCard({ c }: { c: Candidate & { rank?: number } }) {
   const { removeCandidate, grades, busy } = useStore()
   const [open, setOpen] = useState(false)
   const { run, error } = useAction()
   const r = c.result
+  const name = candidateName(c)
+  // Supporting details, then status; the file name only when it isn't already the name shown.
+  const details = (r
+    ? [r.profile.current_title, r.profile.total_experience_years != null && `${r.profile.total_experience_years} yrs experience`, r.profile.location]
+    : [name !== c.filename && c.filename]).filter(Boolean) as string[]
+  const status = candidateStatus(c, grades[c.id])
   return (
     <section className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm">
-      {/* Left: score + details (text wraps). Right: actions, which move to their own row when space runs out. */}
-      <div className="flex flex-wrap items-start gap-x-4 gap-y-3 px-5 py-4">
-        <div className="w-14 shrink-0 pt-0.5 text-center">
-          {r ? <MatchCircle pct={r.match_pct} /> : <div className="text-xl text-slate-300">—</div>}
+      {/* Score | identity + details | actions. Actions move to their own row when space runs out. */}
+      <div className="flex flex-wrap items-start gap-x-5 gap-y-3 px-5 py-4">
+        <div className="w-16 shrink-0 text-center">
+          {r
+            ? <div className={`text-3xl font-bold leading-none tabular-nums ${PCT_COLOR[r.recommendation]}`}>{Math.round(r.match_pct)}%</div>
+            : <div className="text-3xl font-bold leading-none text-slate-300">—</div>}
+          <div className="mt-1 text-[11px] font-medium uppercase tracking-wide text-slate-400">match</div>
         </div>
-        <div className="min-w-0 flex-1 basis-48">
-          <div className="flex flex-wrap items-center gap-2">
-            {c.rank && <Pill tone="indigo">#{c.rank}</Pill>}
-            <span className="min-w-0 font-semibold text-slate-900 wrap-anywhere">{candidateName(c)}</span>
+
+        <div className="min-w-0 flex-1 basis-40">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {c.rank && <span className="text-sm font-semibold tabular-nums text-slate-400">#{c.rank}</span>}
+            <h3 className="min-w-0 text-base font-semibold text-slate-900 wrap-anywhere">{name}</h3>
             {r && <RecBadge rec={r.recommendation} />}
           </div>
-          <div className="mt-0.5 text-xs text-slate-500 wrap-break-word">
-            {r ? [r.profile.current_title, r.profile.total_experience_years != null && `${r.profile.total_experience_years} yrs`, r.profile.location].filter(Boolean).join(' · ') : c.filename}
-            {' · '}{candidateStatus(c, grades[c.id])}
-          </div>
+          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-500">
+            {[...details, status].map((d, i) => (
+              <span key={i} className={`wrap-break-word ${d === status ? 'text-slate-600' : ''}`}>{i > 0 && <span aria-hidden className="mr-1.5 text-slate-300">·</span>}{d}</span>
+            ))}
+          </p>
           {r && r.must_have_gaps.length > 0 && <MustHaveGaps gaps={r.must_have_gaps} />}
-          {c.screenError && <div className="mt-1 text-xs text-rose-600 wrap-break-word">Screening failed: {c.screenError}</div>}
+          {c.screenError && <div className="mt-2 text-xs text-rose-600 wrap-break-word">Screening failed: {c.screenError}</div>}
         </div>
-        <div className="flex max-w-full flex-wrap gap-1">
-          {r && <Button variant="secondary" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'View report'}</Button>}
+
+        <div className="flex max-w-full flex-wrap items-center gap-1">
+          {r
+            ? <Button variant="accent" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide report' : 'View report'}</Button>
+            : <Button disabled={!!busy} onClick={() => run(() => screenCandidates([c.id]))}>Screen</Button>}
           {r && <Button variant="ghost" onClick={() => printView({ kind: 'candidate', id: c.id })}>PDF</Button>}
-          <Button variant="ghost" disabled={!!busy} onClick={() => run(() => screenCandidates([c.id]))}>{r ? 'Re-screen' : 'Screen'}</Button>
+          {r && <Button variant="ghost" disabled={!!busy} onClick={() => run(() => screenCandidates([c.id]))}>Re-screen</Button>}
           <Button variant="danger" disabled={!!busy} onClick={() => removeCandidate(c.id)}>Remove</Button>
         </div>
       </div>
-      {error && <div className="px-4 pb-3"><ErrorText error={error} /></div>}
+      {error && <div className="px-5 pb-3"><ErrorText error={error} /></div>}
       {open && r && <div className="border-t border-slate-100 p-5"><CandidateReport c={c} /></div>}
     </section>
   )
