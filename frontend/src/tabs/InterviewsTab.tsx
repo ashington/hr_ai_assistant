@@ -110,7 +110,7 @@ export function InterviewsTab() {
             <p className="rounded-lg bg-slate-100 px-4 py-3 text-sm text-slate-600">
               To score answers, add resumes in <button className="font-medium underline" onClick={() => s.setTab('candidates')}>Candidates</button>. The questions below can be used as they are.
             </p>
-            <QuestionList questions={questions} />
+            <QuestionList questions={questions} round={round} />
           </>
         ) : (
           <>
@@ -137,52 +137,122 @@ export function InterviewsTab() {
   )
 }
 
-function QuestionList({ questions, round, candidateId }: { questions: Question[]; round?: Round; candidateId?: string }) {
-  const { grades, criteria, setQuestionGrade, setQuestionCriterion } = useStore()
+/**
+ * The round's questions, numbered in the order they were generated (the numbers never change
+ * while the questions stay). A strip of numbers jumps between questions; one question is open at a
+ * time, with the question, the interviewer's guidance and (when a candidate is chosen) the
+ * assessment as separate blocks.
+ */
+function QuestionList({ questions, round, candidateId }: { questions: Question[]; round: Round; candidateId?: string }) {
+  const { grades } = useStore()
   const [open, setOpen] = useState<number | null>(0)
+  const scoreOf = (q: Question) => {
+    const v = candidateId ? grades[candidateId]?.[round]?.questions[q.question]?.score : undefined
+    return isScore(v) ? v : null
+  }
+  const go = (i: number) => {
+    setOpen(i)
+    requestAnimationFrame(() => document.getElementById(`q-${round}-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+  }
   return (
     <div className="space-y-3">
-      {questions.map((q, i) => {
-        const g = round && candidateId ? grades[candidateId]?.[round]?.questions[q.question] : undefined
-        const crit = questionCriterion(q, criteria)
-        const score = isScore(g?.score) ? g.score : null
-        return (
-          <section key={i} className="rounded-xl border border-slate-200 bg-white shadow-sm">
-            <button className="flex w-full items-start gap-3 px-5 py-4 text-left" onClick={() => setOpen(open === i ? null : i)}>
-              <span className="mt-0.5 text-sm font-semibold text-indigo-600">Q{i + 1}</span>
-              <span className="flex-1 text-sm font-medium text-slate-900">{q.question}</span>
-              <Pill>{q.category}</Pill>
-              {crit ? <Pill>{crit.name}</Pill> : <Pill tone="amber">Not mapped to a JD criterion</Pill>}
-              {score && <Pill tone={score <= 2 ? 'rose' : 'emerald'}>{score}/5</Pill>}
+      <nav aria-label={`${round} questions`} className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-xs font-medium text-slate-500">{round} questions</span>
+        {questions.map((q, i) => {
+          const sc = scoreOf(q)
+          return (
+            <button key={i} onClick={() => go(i)} aria-current={open === i} title={`Q${i + 1}${sc ? `: rated ${sc}/5` : candidateId ? ': not rated' : ''}`}
+              className={`h-7 min-w-7 rounded-md border px-1.5 text-xs font-semibold tabular-nums ${open === i ? 'border-indigo-600 bg-indigo-600 text-white'
+                : sc ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}>
+              {i + 1}
             </button>
-            {open === i && (
-              <div className="space-y-3 border-t border-slate-100 px-5 pb-5 pt-3 text-sm">
-                <div><div className="font-semibold text-slate-700">Expected answer</div><p className="text-slate-700">{q.expected_answer}</p></div>
-                <div><div className="font-semibold text-emerald-700">What good looks like</div><p className="text-slate-700">{q.what_good_looks_like}</p></div>
-                <div><div className="font-semibold text-rose-700">Red flags</div><ul className="list-disc pl-5 text-slate-700">{q.red_flags.map((r, k) => <li key={k}>{r}</li>)}</ul></div>
-                {round && (
-                  <label className="flex flex-wrap items-center gap-2 text-slate-700">
-                    <span className="font-semibold">JD criterion</span>
-                    <select value={crit?.name ?? ''} onChange={(e) => setQuestionCriterion(round, q.question, e.target.value || null)}
-                      className={`rounded-lg border px-2 py-1 text-sm ${crit ? 'border-slate-300' : 'border-amber-400 bg-amber-50'}`}>
-                      <option value="">Not mapped (not counted in the round score)</option>
-                      {criteria.map((c) => <option key={c.name} value={c.name}>{c.name} ({TYPE_LABEL[c.type]}, {Math.round(c.weight)}%)</option>)}
-                    </select>
-                    <span className="text-xs text-slate-500">applies to every candidate</span>
-                  </label>
-                )}
-                {round && candidateId && (
-                  <div className="flex flex-wrap items-center gap-3 rounded-lg bg-slate-50 p-3">
-                    <ScoreButtons value={score} onChange={(s) => setQuestionGrade(candidateId, round, q.question, { score: s })} />
-                    <input value={g?.comment ?? ''} onChange={(e) => setQuestionGrade(candidateId, round, q.question, { comment: e.target.value })}
-                      placeholder="Your notes on the answer…" className="min-w-60 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
-                  </div>
-                )}
+          )
+        })}
+        {candidateId && <span className="ml-1 text-xs text-slate-400"><span className="mr-1 inline-block h-2 w-2 rounded-sm border border-emerald-300 bg-emerald-50 align-middle" />rated</span>}
+      </nav>
+      {questions.map((q, i) => (
+        <QuestionItem key={i} q={q} n={i + 1} round={round} candidateId={candidateId} open={open === i}
+          onToggle={() => setOpen(open === i ? null : i)}
+          onPrev={i > 0 ? () => go(i - 1) : undefined} onNext={i < questions.length - 1 ? () => go(i + 1) : undefined} />
+      ))}
+    </div>
+  )
+}
+
+function QuestionItem({ q, n, round, candidateId, open, onToggle, onPrev, onNext }: {
+  q: Question; n: number; round: Round; candidateId?: string; open: boolean
+  onToggle: () => void; onPrev?: () => void; onNext?: () => void
+}) {
+  const { grades, criteria, setQuestionGrade, setQuestionCriterion } = useStore()
+  const g = candidateId ? grades[candidateId]?.[round]?.questions[q.question] : undefined
+  const crit = questionCriterion(q, criteria)
+  const score = isScore(g?.score) ? g.score : null
+  return (
+    <section id={`q-${round}-${n - 1}`} className={`scroll-mt-4 rounded-xl border bg-white shadow-sm ${open ? 'border-indigo-200' : 'border-slate-200'}`}>
+      <button className="flex w-full items-start gap-3 px-5 py-4 text-left" onClick={onToggle} aria-expanded={open}>
+        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums ${open ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-700'}`}>{n}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium text-slate-900 wrap-break-word">{q.question}</span>
+          <span className="mt-1.5 flex flex-wrap gap-1.5">
+            <Pill>{q.category}</Pill>
+            {crit ? <Pill wrap>{crit.name}</Pill> : <Pill tone="amber">Not mapped to a JD criterion</Pill>}
+          </span>
+        </span>
+        {candidateId && (score ? <Pill tone={score <= 2 ? 'rose' : 'emerald'}>{score}/5</Pill> : <span className="shrink-0 text-xs text-slate-400">Not rated</span>)}
+        <span aria-hidden className={`shrink-0 text-slate-400 transition ${open ? 'rotate-180' : ''}`}>▾</span>
+      </button>
+      {open && (
+        <div className="space-y-4 border-t border-slate-100 px-5 pb-5 pt-4 text-sm">
+          {/* Guidance for the interviewer */}
+          <div className="rounded-lg bg-slate-50 p-4">
+            <div className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Interviewer guidance</div>
+            <div className="grid gap-4 md:grid-cols-2 [&>div]:min-w-0">
+              <div className="md:col-span-2"><div className="font-semibold text-slate-700">Expected answer</div><LongText text={q.expected_answer} /></div>
+              <div><div className="font-semibold text-emerald-700">What good looks like</div><LongText text={q.what_good_looks_like} /></div>
+              <div><div className="font-semibold text-rose-700">Red flags</div>
+                {q.red_flags.length ? <ul className="list-disc pl-5 text-slate-700">{q.red_flags.map((r, k) => <li key={k} className="wrap-break-word">{r}</li>)}</ul> : <p className="text-slate-400">None listed</p>}
               </div>
-            )}
-          </section>
-        )
-      })}
+            </div>
+            <label className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 text-slate-700">
+              <span className="font-semibold">JD criterion</span>
+              <select value={crit?.name ?? ''} onChange={(e) => setQuestionCriterion(round, q.question, e.target.value || null)}
+                className={`min-w-0 max-w-full rounded-lg border px-2 py-1 text-sm ${crit ? 'border-slate-300 bg-white' : 'border-amber-400 bg-amber-50'}`}>
+                <option value="">Not mapped (not counted in the round score)</option>
+                {criteria.map((c) => <option key={c.name} value={c.name}>{c.name} ({TYPE_LABEL[c.type]}, {Math.round(c.weight)}%)</option>)}
+              </select>
+              <span className="text-xs text-slate-500">applies to every candidate</span>
+            </label>
+          </div>
+          {/* The interviewer's assessment of this candidate's answer */}
+          {candidateId && (
+            <div className="rounded-lg border border-indigo-100 p-4">
+              <div className="mb-3 text-xs font-semibold uppercase tracking-wide text-indigo-700">Your assessment</div>
+              <div className="flex flex-wrap items-center gap-3">
+                <ScoreButtons value={score} onChange={(s) => setQuestionGrade(candidateId, round, q.question, { score: s })} />
+                <input value={g?.comment ?? ''} onChange={(e) => setQuestionGrade(candidateId, round, q.question, { comment: e.target.value })}
+                  aria-label={`Notes on question ${n}`} placeholder="Notes on the answer…" className="min-w-0 flex-1 basis-60 rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+              </div>
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <Button variant="ghost" disabled={!onPrev} onClick={onPrev}>← Previous</Button>
+            <span className="text-xs text-slate-400">Question {n}</span>
+            <Button variant="ghost" disabled={!onNext} onClick={onNext}>Next question →</Button>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
+/** Shows long text in full on request; short text as is. */
+function LongText({ text }: { text: string }) {
+  const [full, setFull] = useState(false)
+  const long = text.length > 320
+  return (
+    <div>
+      <p className={`whitespace-pre-line text-slate-700 wrap-break-word ${long && !full ? 'line-clamp-4' : ''}`}>{text}</p>
+      {long && <button onClick={() => setFull(!full)} className="mt-1 text-xs font-medium text-indigo-700 hover:underline">{full ? 'Show less' : 'Show full answer'}</button>}
     </div>
   )
 }
