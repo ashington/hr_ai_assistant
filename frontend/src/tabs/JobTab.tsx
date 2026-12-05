@@ -10,10 +10,19 @@ const input = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outli
 const SENIORITY = ['Intern', 'Junior', 'Mid-level', 'Senior', 'Lead', 'Principal', 'Manager', 'Director']
 const EMPLOYMENT = ['Full-time', 'Part-time', 'Contract', 'Internship', 'Temporary']
 
+type Step = 1 | 2 | 3
+
+/** The step to do next: role details until there's a JD, then criteria; null once the job is ready. */
+function nextStep(s: { jdText: string; criteria: unknown[] }): Step | null {
+  if (!s.jdText.trim()) return 1
+  if (!s.criteria.length) return 3
+  return null
+}
+
 export function JobTab() {
   return (
     <div className="space-y-5">
-      <PageHeader title="Job setup" subtitle="The structured workspace for the job: enter role details, generate and edit the job description, and set the screening criteria. The Assistant, Candidates, Compare & rank and Interviews all use this job." />
+      <PageHeader title="Job setup" subtitle="Set up the job in three steps: role details, job description, screening criteria. The Assistant, Candidates, Compare & rank and Interviews all use this job." />
       <JobStatus />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <RoleDetails />
@@ -23,6 +32,28 @@ export function JobTab() {
     </div>
   )
 }
+
+/** Section title with its step number: a check when done, highlighted when it's the next step. */
+function StepTitle({ n, title, hint, done, next }: { n: Step; title: string; hint: string; done: boolean; next: boolean }) {
+  return (
+    <span className="flex items-start gap-3">
+      <span aria-hidden className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm font-semibold ${
+        done ? 'bg-emerald-100 text-emerald-700' : next ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+        {done ? '✓' : n}
+      </span>
+      <span className="min-w-0">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="sr-only">Step {n}: </span>{title}
+          {next && <Pill tone="indigo">Next</Pill>}
+        </span>
+        <span className="block text-xs font-normal text-slate-500">{hint}</span>
+      </span>
+    </span>
+  )
+}
+
+/** The next step's card gets an accent border so the order of work is easy to follow. */
+const stepCard = (next: boolean) => (next ? 'border-indigo-300 ring-1 ring-indigo-200' : '')
 
 /** Confirms before generated or edited text would be replaced. */
 function confirmReplace() {
@@ -41,12 +72,13 @@ function RoleDetails() {
     },
   })
   const changed = !!jdGenerated && jdGenerated.key !== jdInputsKey(jdInputs)
+  const next = !jdText.trim()
   const generate = () => {
     if (jdInputs.title.trim().length < 2) return setTitleError(true)
     if (confirmReplace()) run(generateJd)
   }
   return (
-    <Card title="Role details">
+    <Card className={stepCard(next)} title={<StepTitle n={1} title="Role details" hint="Only the facts you enter here are used." done={!!jdText.trim()} next={next} />}>
       {jdText.trim() && !jdGenerated && (
         <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
           The current job description was added in the Assistant, so it wasn't generated from these details. Generating replaces it.
@@ -112,15 +144,20 @@ function JdPreview() {
   }
   return (
     <Card
-      title={<span className="flex items-center gap-2">Preview {dirty && has && <Pill tone="amber">{jdGenerated ? 'Edited' : 'Added in the Assistant'}</Pill>}</span>}
-      actions={
-        <>
-          <Button variant="secondary" disabled={!has} onClick={() => setEditing(!editing)} aria-pressed={editing}>{editing ? 'Done editing' : 'Edit'}</Button>
-          <Button variant="secondary" disabled={!has} onClick={copy}>{copied ? 'Copied ✓' : 'Copy JD'}</Button>
-          <Button variant="secondary" disabled={!has || busy} onClick={() => run(downloadJdDocx)}>DOCX</Button>
-          <Button variant="secondary" disabled={!has} onClick={() => printView({ kind: 'jd' })} title="Opens the print dialog: choose “Save as PDF”">PDF</Button>
-        </>
+      title={
+        <span className="flex flex-wrap items-start gap-2">
+          <StepTitle n={2} title="Job description" hint="Review it, edit if needed, then copy or download it." done={has} next={false} />
+          {dirty && has && <Pill tone="amber">{jdGenerated ? 'Edited' : 'Added in the Assistant'}</Pill>}
+        </span>
       }
+      actions={has && (
+        <>
+          <Button variant="secondary" onClick={() => setEditing(!editing)} aria-pressed={editing}>{editing ? 'Done editing' : 'Edit'}</Button>
+          <Button variant="ghost" onClick={copy}>{copied ? 'Copied ✓' : 'Copy'}</Button>
+          <Button variant="ghost" disabled={busy} onClick={() => run(downloadJdDocx)}>DOCX</Button>
+          <Button variant="ghost" onClick={() => printView({ kind: 'jd' })} title="Opens the print dialog: choose “Save as PDF”">PDF</Button>
+        </>
+      )}
     >
       <span className="sr-only" role="status">{copied ? 'Job description copied to the clipboard' : ''}</span>
       {!has ? (
@@ -143,7 +180,12 @@ function JdPreview() {
             <Button variant="secondary" disabled={busy || !s.jdInputs.title.trim()} onClick={() => confirmReplace() && run(generateJd)}
               title="Generate again from the role details. The same details give the same JD.">Regenerate</Button>
             <Button variant="danger" disabled={busy} onClick={reset}>Reset</Button>
-            {jdGenerated && <span className="ml-auto text-xs text-slate-400">{jdGenerated.model} · prompt {jdGenerated.prompt_version}</span>}
+            {jdGenerated && <span className="text-xs text-slate-400">{jdGenerated.model} · prompt {jdGenerated.prompt_version}</span>}
+            {nextStep(s) === 3 && (
+              <Button className="ml-auto" onClick={() => document.getElementById('screening-criteria')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                Next: screening criteria ↓
+              </Button>
+            )}
           </div>
         </>
       )}
@@ -158,20 +200,28 @@ function CriteriaEditor() {
   const total = criteria.reduce((s, c) => s + (Number(c.weight) || 0), 0)
   const ok = Math.abs(total - 100) < 0.5
   const update = (i: number, p: Partial<Criterion>) => set({ criteria: criteria.map((c, k) => (k === i ? { ...c, ...p } : c)), comparison: null })
+  const next = nextStep({ jdText, criteria }) === 3
+  const done = criteria.length > 0
   return (
     <Card
-      title="Screening criteria"
+      id="screening-criteria"
+      className={`scroll-mt-6 ${stepCard(next)}`}
+      title={<StepTitle n={3} title="Screening criteria" hint="What every resume is scored against. Must-haves count most." done={done} next={next} />}
       actions={
         <>
-          <Button disabled={busy || jdText.trim().length < 50} onClick={() => (!criteria.length || confirm('Replace the current criteria with ones extracted from the JD?')) && run(analyzeJd)}
-            title="AI suggests 5-10 criteria and weights from the job description">Extract from this JD</Button>
-          <Button variant="secondary" onClick={() => set({ criteria: [...criteria, { name: '', type: 'nice', weight: 10 }] })}>+ Add</Button>
-          <Button variant="secondary" disabled={!criteria.length || ok} onClick={() => set({ criteria: normalizeWeights(criteria) })}>Make total 100%</Button>
+          {/* Extracting is the main action until there are criteria; after that, reviewing them is. */}
+          <Button variant={done ? 'secondary' : 'primary'} disabled={busy || jdText.trim().length < 50}
+            onClick={() => (!criteria.length || confirm('Replace the current criteria with ones extracted from the JD?')) && run(analyzeJd)}
+            title="AI suggests 5-10 criteria and weights from the job description">{done ? 'Re-extract from JD' : 'Extract from this JD'}</Button>
+          <Button variant="ghost" onClick={() => set({ criteria: [...criteria, { name: '', type: 'nice', weight: 10 }] })}>+ Add</Button>
+          {done && <Button variant="secondary" disabled={ok} onClick={() => set({ criteria: normalizeWeights(criteria) })}>Make total 100%</Button>}
         </>
       }
     >
       {!criteria.length ? (
-        <p className="text-sm text-slate-400">No criteria yet. Generate a JD, then click <b>Extract from this JD</b>, or add your own. Screening needs criteria.</p>
+        <p className="text-sm text-slate-500">
+          {jdText.trim() ? <>Click <b>Extract from this JD</b> to get suggested criteria and weights, or add your own.</> : 'Available once there is a job description (step 2).'} Screening needs criteria.
+        </p>
       ) : (
         <>
           <table className="w-full text-sm">
@@ -200,6 +250,10 @@ function CriteriaEditor() {
           <p className={`mt-3 text-sm font-medium ${ok ? 'text-emerald-700' : 'text-amber-700'}`}>
             Total: {total.toFixed(1)}% {ok ? '✓' : '(weights are scaled to 100% when screening)'}
           </p>
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
+            <span className="text-sm text-slate-600">The job is ready. Next, add resumes and screen them.</span>
+            <Button className="ml-auto" onClick={() => set({ tab: 'candidates' })}>Go to Candidates →</Button>
+          </div>
         </>
       )}
       <ErrorText error={error} />
