@@ -52,9 +52,10 @@ export function CompareTab() {
 
 const SHOWN = 3
 
-/** One reasons section: the first three, then "View more" for the rest. Hidden when empty.
- * Reasons are shown in full and wrap; nothing is cut off. */
-function Reasons({ title, items, tone, expandAll }: { title: string; items: string[]; tone: 'fit' | 'unfit'; expandAll?: boolean }) {
+/** One reasons section: the first three, then "View more" for the rest (each section opens on its
+ * own). Hidden when empty. Reasons are shown in full and wrap; nothing is cut off. When it's the
+ * only section (`solo`), its reasons fill the row in two columns on wide screens, read left to right. */
+function Reasons({ title, items, tone, expandAll, solo }: { title: string; items: string[]; tone: 'fit' | 'unfit'; expandAll?: boolean; solo?: boolean }) {
   const [open, setOpen] = useState(false)
   if (!items.length) return null
   const shown = open || expandAll ? items : items.slice(0, SHOWN)
@@ -62,7 +63,7 @@ function Reasons({ title, items, tone, expandAll }: { title: string; items: stri
   return (
     <section className="min-w-0">
       <h4 className={`mb-1.5 text-xs font-semibold uppercase tracking-wide ${tone === 'fit' ? 'text-emerald-700' : 'text-rose-700'}`}>{title}</h4>
-      <ul className="space-y-1.5 text-sm leading-snug text-slate-700">
+      <ul className={`grid gap-y-1.5 text-sm leading-snug text-slate-700 ${solo ? 'gap-x-8 @2xl:grid-cols-2 print:grid-cols-2' : ''}`}>
         {shown.map((t) => (
           <li key={t} className="flex gap-2">
             <span aria-hidden className={`shrink-0 ${tone === 'fit' ? 'text-emerald-600' : 'text-rose-600'}`}>{tone === 'fit' ? '✓' : '✗'}</span>
@@ -81,9 +82,9 @@ function Reasons({ title, items, tone, expandAll }: { title: string; items: stri
 }
 
 function RankingRow({ r, expandAll }: { r: RankedCandidate; expandAll?: boolean }) {
-  const fit = <Reasons key="fit" title="Why fit" items={r.fit_reasons ?? []} tone="fit" expandAll={expandAll} />
-  const unfit = <Reasons key="unfit" title="Why not fit" items={r.unfit_reasons ?? []} tone="unfit" expandAll={expandAll} />
   const both = reasonColumns(r) === 2
+  const fit = <Reasons key="fit" title="Why fit" items={r.fit_reasons ?? []} tone="fit" expandAll={expandAll} solo={!both} />
+  const unfit = <Reasons key="unfit" title="Why not fit" items={r.unfit_reasons ?? []} tone="unfit" expandAll={expandAll} solo={!both} />
   return (
     <li className="break-inside-avoid py-4 first:pt-0 last:pb-0">
       <div className="flex items-center gap-3">
@@ -94,8 +95,9 @@ function RankingRow({ r, expandAll }: { r: RankedCandidate; expandAll?: boolean 
           <RecBadge rec={r.recommendation} />
         </span>
       </div>
-      {/* Both sections: two equal columns when there's room. One section: full width. */}
-      <div className={`mt-2 @md:pl-9 ${both ? 'grid gap-x-8 gap-y-3 @2xl:grid-cols-2 print:grid-cols-2' : ''}`}>
+      {/* Same rules for every candidate. Both sections: two equal columns, stacked (same order) when
+          narrow. One section: the full width. Not a fit leads with Why not fit. */}
+      <div className={`mt-2 @md:pl-9 ${both ? 'grid gap-x-8 gap-y-4 @2xl:grid-cols-2 @2xl:divide-x @2xl:divide-slate-100 print:grid-cols-2 [&>section+section]:@2xl:pl-8' : ''}`}>
         {r.recommendation === 'Not a fit' ? [unfit, fit] : [fit, unfit]}
       </div>
     </li>
