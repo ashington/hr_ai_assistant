@@ -39,23 +39,24 @@ function Shell() {
   }
   return (
     <>
-      <div id="app-root" className="flex min-h-screen">
-        <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r border-slate-200 bg-white">
-          <div className="px-5 py-5">
+      {/* Phones: sidebar becomes a top bar with a scrollable tab row, so content keeps the full width. */}
+      <div id="app-root" className="flex min-h-screen flex-col md:flex-row">
+        <aside className="flex shrink-0 flex-col border-b border-slate-200 bg-white md:sticky md:top-0 md:h-screen md:w-60 md:border-b-0 md:border-r">
+          <div className="px-5 py-3 md:py-5">
             <div className="text-lg font-semibold text-indigo-700">HR AI Assistant</div>
             <div className="truncate text-xs text-slate-500">{jobTitle || 'No job selected'}</div>
           </div>
-          <nav className="flex-1 space-y-0.5 px-3">
+          <nav className="flex gap-1 overflow-x-auto px-3 pb-2 md:block md:flex-1 md:space-y-0.5 md:pb-0">
             {TABS.map((t) => (
               <button key={t.id} onClick={() => setTab(t.id)}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium ${tab === t.id ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-50'}`}>
+                className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-left text-sm font-medium md:w-full md:gap-3 ${tab === t.id ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-50'}`}>
                 <span>{t.icon}</span><span className="flex-1">{t.label}</span>
                 {counts[t.id] && <span className="text-xs font-normal text-slate-400">{counts[t.id]}</span>}
               </button>
             ))}
           </nav>
-          <div className="border-t border-slate-100 p-4 text-xs text-slate-500">
-            <p className="mb-2">Session data stays in this browser tab only. Closing the tab clears it.</p>
+          <div className="border-t border-slate-100 px-5 py-2 text-xs text-slate-500 md:p-4">
+            <p className="mb-2 hidden md:block">Session data stays in this browser tab only. Closing the tab clears it.</p>
             <button disabled={!!busy} className="font-medium text-rose-600 hover:underline disabled:text-slate-300"
               onClick={() => confirm('Clear everything in this session?') && clearSession()}>
               Clear session
@@ -65,7 +66,7 @@ function Shell() {
         <main className="min-w-0 flex-1">
           <HealthBanner />
           <BusyBar />
-          <div className="mx-auto max-w-6xl p-6"><View /></div>
+          <div className="mx-auto max-w-6xl p-4 md:p-6"><View /></div>
         </main>
       </div>
       <div id="print-root" className="p-2"><PrintRoot /></div>

@@ -52,12 +52,14 @@ export function RecBadge({ rec }: { rec: Recommendation }) {
   return <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${REC_STYLE[rec]}`}>{rec}</span>
 }
 
-export function Pill({ children, tone = 'slate' }: { children: ReactNode; tone?: 'slate' | 'indigo' | 'rose' | 'emerald' | 'amber' }) {
+/** `wrap`: long text breaks onto more lines instead of overflowing (for user/model text such as skills). */
+export function Pill({ children, tone = 'slate', wrap = false }: { children: ReactNode; tone?: 'slate' | 'indigo' | 'rose' | 'emerald' | 'amber'; wrap?: boolean }) {
   const tones = {
     slate: 'bg-slate-100 text-slate-700', indigo: 'bg-indigo-100 text-indigo-800', rose: 'bg-rose-100 text-rose-800',
     emerald: 'bg-emerald-100 text-emerald-800', amber: 'bg-amber-100 text-amber-800',
   }
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${tones[tone]}`}>{children}</span>
+  const text = wrap ? 'max-w-full wrap-anywhere' : 'whitespace-nowrap'
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${text} ${tones[tone]}`}>{children}</span>
 }
 
 export function scoreColor(score: number) {
@@ -140,7 +142,7 @@ export function FileDrop({ onFiles, multiple = true, label, disabled }: { onFile
 export function List({ items, empty = 'None' }: { items: string[]; empty?: string }) {
   if (!items.length) return <p className="text-sm text-slate-400">{empty}</p>
   return (
-    <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
+    <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700 wrap-break-word">
       {items.map((i, k) => <li key={k}>{i}</li>)}
     </ul>
   )
