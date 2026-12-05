@@ -119,6 +119,12 @@ def test_screening_fallback_distinguishes_missing_evidence_from_weak_evidence():
     assert cy.fit_reasons == [] and cy.unfit_reasons == ["No evidence of SQL in resume", "No evidence of Python in resume"]
 
 
+def test_screening_fallback_shows_the_whole_quote():
+    long = "Designed and ran SQL pipelines for billing, " * 6 + "and tuned slow queries."
+    r = build(rank_results([R(IDS[0], "Dee", 90, "Strong fit", [S("SQL", 9, evidence=f'  "{long}"  ')])]), None)[0][0]
+    assert r.fit_reasons == [f"SQL: {' '.join(long.split()).rstrip('.')}"] and "…" not in r.fit_reasons[0]
+
+
 def test_empty_sections_stay_empty_rather_than_generic():
     solid = R(IDS[0], "Dee", 90, "Strong fit", [S("SQL", 9), S("Python", 8, "nice")])
     r = build(rank_results([solid]), CompareOut(candidates=[entry("C1", fit=[("SQL", "Deep SQL")])]))[0][0]

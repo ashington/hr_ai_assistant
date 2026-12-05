@@ -102,19 +102,19 @@ def _order(r: ScreenResult):
     return lambda crit: (by[crit].type != "must", -by[crit].weight, pos[crit])
 
 
-def _short(text: str, limit: int = 110) -> str:
-    text = " ".join(text.split()).strip(" \"'.")
-    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+def _quote(text: str) -> str:
+    """The evidence quote in full (whitespace tidied, never cut short)."""
+    return " ".join(text.split()).strip(" \"'.")
 
 
 def _data_fit(s: CriterionScore) -> str:
-    return f"{s.criterion}: {_short(s.evidence)}"
+    return f"{s.criterion}: {_quote(s.evidence)}"
 
 
 def _data_unfit(s: CriterionScore) -> str:
     if _NO_EVIDENCE.search(s.evidence):
         return f"No evidence of {s.criterion} in resume"  # missing evidence, not a confirmed lack
-    return f"Weak evidence of {s.criterion}: {_short(s.evidence)}"
+    return f"Weak evidence of {s.criterion}: {_quote(s.evidence)}"
 
 
 def _clean(reasons: list[Reason], r: ScreenResult, ranked: list[ScreenResult], fit: bool) -> list[tuple[str, str]]:

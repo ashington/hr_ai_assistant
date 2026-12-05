@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { compareCandidates, printView } from '../actions'
 import { Button, Card, Empty, ErrorText, PageHeader, RecBadge, useAction } from '../components/ui'
 import { candidateName, useStore } from '../store'
-import type { Candidate } from '../types'
+import { rankingSummary, reasonColumns } from '../compareSummary'
+import type { Candidate, RankedCandidate } from '../types'
 
 export function CompareTab() {
   const { candidates, comparison } = useStore()
@@ -51,28 +52,86 @@ export function CompareTab() {
 
 const SHOWN = 3
 
-/** One reasons section: the first three, then "View more" for the rest. Hidden when empty. */
+/** One reasons section: the first three, then "View more" for the rest. Hidden when empty.
+ * Reasons are shown in full and wrap; nothing is cut off. */
 function Reasons({ title, items, tone, expandAll }: { title: string; items: string[]; tone: 'fit' | 'unfit'; expandAll?: boolean }) {
   const [open, setOpen] = useState(false)
   if (!items.length) return null
   const shown = open || expandAll ? items : items.slice(0, SHOWN)
   const extra = items.length - SHOWN
   return (
-    <div className="min-w-0">
-      <h4 className={`mb-1 text-xs font-semibold uppercase tracking-wide ${tone === 'fit' ? 'text-emerald-700' : 'text-rose-700'}`}>{title}</h4>
-      <ul className="space-y-1 text-sm text-slate-700">
+    <section className="min-w-0">
+      <h4 className={`mb-1.5 text-xs font-semibold uppercase tracking-wide ${tone === 'fit' ? 'text-emerald-700' : 'text-rose-700'}`}>{title}</h4>
+      <ul className="space-y-1.5 text-sm leading-snug text-slate-700">
         {shown.map((t) => (
-          <li key={t} className="flex gap-2 wrap-anywhere">
-            <span aria-hidden className={`mt-0.5 shrink-0 ${tone === 'fit' ? 'text-emerald-600' : 'text-rose-600'}`}>{tone === 'fit' ? '✓' : '✗'}</span>{t}
+          <li key={t} className="flex gap-2">
+            <span aria-hidden className={`shrink-0 ${tone === 'fit' ? 'text-emerald-600' : 'text-rose-600'}`}>{tone === 'fit' ? '✓' : '✗'}</span>
+            <span className="min-w-0 wrap-break-word">{t}</span>
           </li>
         ))}
       </ul>
       {extra > 0 && !expandAll && (
-        <button type="button" className="mt-1 text-xs font-medium text-indigo-600 hover:underline print:hidden" aria-expanded={open}
+        <button type="button" className="mt-1.5 text-xs font-medium text-indigo-600 hover:underline print:hidden" aria-expanded={open}
           onClick={() => setOpen((o) => !o)}>
           {open ? 'View less' : `View more (${extra})`}
         </button>
       )}
+    </section>
+  )
+}
+
+function RankingRow({ r, expandAll }: { r: RankedCandidate; expandAll?: boolean }) {
+  const fit = <Reasons key="fit" title="Why fit" items={r.fit_reasons ?? []} tone="fit" expandAll={expandAll} />
+  const unfit = <Reasons key="unfit" title="Why not fit" items={r.unfit_reasons ?? []} tone="unfit" expandAll={expandAll} />
+  const both = reasonColumns(r) === 2
+  return (
+    <li className="break-inside-avoid py-4 first:pt-0 last:pb-0">
+      <div className="flex items-center gap-3">
+        <span className="w-6 shrink-0 font-semibold tabular-nums text-slate-900">{r.rank}</span>
+        <span className="min-w-0 flex-1 font-medium text-slate-900 wrap-break-word">{r.name}</span>
+        <span className="ml-auto flex shrink-0 items-center gap-3">
+          <span className="text-sm font-semibold tabular-nums text-slate-700">{Math.round(r.match_pct)}%</span>
+          <RecBadge rec={r.recommendation} />
+        </span>
+      </div>
+      {/* Both sections: two equal columns when there's room. One section: full width. */}
+      <div className={`mt-2 @md:pl-9 ${both ? 'grid gap-x-8 gap-y-3 @2xl:grid-cols-2 print:grid-cols-2' : ''}`}>
+        {r.recommendation === 'Not a fit' ? [unfit, fit] : [fit, unfit]}
+      </div>
+    </li>
+  )
+}
+
+function SummaryBanner({ ranking, text }: { ranking: RankedCandidate[]; text: string }) {
+  const s = rankingSummary(ranking)
+  if (!s.top) return <p className="rounded-lg bg-indigo-50 p-4 text-sm text-indigo-950">{text}</p>
+  const head = 'text-xs font-semibold uppercase tracking-wide text-indigo-700'
+  return (
+    <div className="grid gap-4 rounded-lg bg-indigo-50 p-4 text-sm text-indigo-950 @2xl:grid-cols-3 @2xl:gap-6 print:grid-cols-3">
+      <div className="min-w-0">
+        <div className={head}>Top candidate</div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-semibold wrap-break-word">{s.top.name}</span>
+          <span className="tabular-nums">{Math.round(s.top.match_pct)}%</span>
+          <RecBadge rec={s.top.recommendation} />
+        </div>
+        {s.tiedWith && <p className="mt-1 text-xs text-indigo-800">Same match % as {s.tiedWith.name} (ranked second).</p>}
+      </div>
+      <div className="min-w-0">
+        <div className={head}>Fit distribution</div>
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          {s.counts.map(({ verdict, count }) => (
+            <span key={verdict} className="flex items-center gap-1"><span className="font-semibold tabular-nums">{count}</span><RecBadge rec={verdict} /></span>
+          ))}
+        </div>
+        <p className="mt-1 text-xs text-indigo-800">of {s.total} compared</p>
+      </div>
+      <div className="min-w-0">
+        <div className={head}>Interview first</div>
+        {s.interview.length
+          ? <ol className="mt-1 space-y-0.5">{s.interview.map((r) => <li key={r.candidate_id} className="wrap-break-word"><span className="tabular-nums text-indigo-700">#{r.rank}</span> {r.name}</li>)}</ol>
+          : <p className="mt-1">No compared candidate is a Strong or Possible fit.</p>}
+      </div>
     </div>
   )
 }
@@ -84,28 +143,12 @@ export function ComparisonView({ expandAll }: { expandAll?: boolean }) {
   const criteria = rows[0]?.c?.result?.criterion_scores.map((s) => s.criterion) ?? []
   const legacy = comparison.ranking.some((r) => !r.fit_reasons)
   return (
-    <div className="space-y-6">
+    <div className="@container space-y-6">
       {comparison.notice && <p className="rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900">{comparison.notice}</p>}
       {legacy && <p className="rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900">This comparison was made before fit reasons were added. Press Compare again to see them.</p>}
-      <p className="rounded-lg bg-indigo-50 p-4 text-sm text-indigo-950">{comparison.summary}</p>
-      <ol className="divide-y divide-slate-100">
-        {rows.map(({ r }) => {
-          const fit = <Reasons key="fit" title="Why fit" items={r.fit_reasons ?? []} tone="fit" expandAll={expandAll} />
-          const unfit = <Reasons key="unfit" title="Why not fit" items={r.unfit_reasons ?? []} tone="unfit" expandAll={expandAll} />
-          return (
-            <li key={r.candidate_id} className="break-inside-avoid py-3">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="w-6 font-semibold tabular-nums">{r.rank}</span>
-                <span className="min-w-0 flex-1 font-medium wrap-anywhere">{r.name}</span>
-                <span className="tabular-nums text-slate-700">{Math.round(r.match_pct)}%</span>
-                <RecBadge rec={r.recommendation} />
-              </div>
-              <div className="mt-2 grid gap-3 pl-9 sm:grid-cols-2">
-                {r.recommendation === 'Not a fit' ? [unfit, fit] : [fit, unfit]}
-              </div>
-            </li>
-          )
-        })}
+      <SummaryBanner ranking={comparison.ranking} text={comparison.summary} />
+      <ol className="divide-y divide-slate-200">
+        {rows.map(({ r }) => <RankingRow key={r.candidate_id} r={r} expandAll={expandAll} />)}
       </ol>
       <div className="avoid-break overflow-x-auto">
         <h3 className="mb-2 text-sm font-semibold">Criteria heatmap (score out of 10)</h3>
