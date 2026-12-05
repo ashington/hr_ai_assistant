@@ -15,19 +15,31 @@ const VARIANTS: Record<Variant, string> = {
   destructive: 'bg-rose-600 text-white hover:bg-rose-700 disabled:bg-rose-300',
 }
 
-/** loading: shows a spinner and blocks clicks while this button's own action runs. */
-export function Button({ variant = 'primary', className = '', loading = false, disabled, children, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; loading?: boolean }) {
+const SIZES = { md: 'h-9 px-3.5 text-sm', sm: 'h-8 px-2.5 text-xs' }
+
+/**
+ * The one button. Every page uses the same heights (md 36px, sm 32px for compact rows), radius
+ * and emphasis: primary for the main action, accent when it repeats per row, secondary for
+ * other actions, ghost for minor ones, danger/destructive for removing things.
+ * loading: shows a spinner and blocks clicks while this button's own action runs.
+ */
+export function Button({ variant = 'primary', size = 'md', className = '', loading = false, disabled, children, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: keyof typeof SIZES; loading?: boolean }) {
   return (
     <button
       {...p}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed ${VARIANTS[variant]} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition disabled:cursor-not-allowed ${SIZES[size]} ${VARIANTS[variant]} ${className}`}
     >
       {loading && <span aria-hidden className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />}
       {children}
     </button>
   )
+}
+
+/** A text-style action inside sentences and under content ("Show more", "Open in Job setup"). */
+export function LinkButton({ className = '', ...p }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" {...p} className={`font-medium text-indigo-700 underline-offset-2 hover:underline disabled:text-slate-300 ${className}`} />
 }
 
 export function Card({ title, actions, children, className = '', id }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; id?: string }) {
@@ -60,7 +72,7 @@ const REC_STYLE: Record<Recommendation, string> = {
   'Not a fit': 'bg-rose-100 text-rose-800',
 }
 export function RecBadge({ rec }: { rec: Recommendation }) {
-  return <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${REC_STYLE[rec]}`}>{rec}</span>
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${REC_STYLE[rec]}`}>{rec}</span>
 }
 
 /** `wrap`: long text breaks onto more lines instead of overflowing (for user/model text such as skills). */

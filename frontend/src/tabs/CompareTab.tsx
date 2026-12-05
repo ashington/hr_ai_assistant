@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { compareCandidates, printView } from '../actions'
-import { Button, Card, Empty, ErrorText, PageHeader, RecBadge, SuccessText, useAction } from '../components/ui'
+import { Button, Card, Empty, ErrorText, LinkButton, PageHeader, RecBadge, SuccessText, useAction } from '../components/ui'
 import { candidateName, useStore } from '../store'
 import { rankingSummary, reasonColumns } from '../compareSummary'
 import type { Candidate, RankedCandidate } from '../types'
@@ -75,10 +75,10 @@ function Reasons({ title, items, tone, expandAll, solo }: { title: string; items
         ))}
       </ul>
       {extra > 0 && !expandAll && (
-        <button type="button" className="mt-1.5 text-xs font-medium text-indigo-600 hover:underline print:hidden" aria-expanded={open}
+        <LinkButton className="mt-1.5 text-xs print:hidden" aria-expanded={open}
           onClick={() => setOpen((o) => !o)}>
           {open ? 'View less' : `View more (${extra})`}
-        </button>
+        </LinkButton>
       )}
     </section>
   )

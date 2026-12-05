@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { analyzeJd, downloadJdDocx, generateJd, jdInputsKey, jdIsDirty, normalizeWeights, printView, resetJob } from '../actions'
 import { JdDocument } from '../components/JdDocument'
 import { JobStatus } from '../components/JobStatus'
-import { Button, Card, ErrorText, PageHeader, Pill, SuccessText, useAction } from '../components/ui'
+import { Button, Card, ErrorText, LinkButton, PageHeader, Pill, SuccessText, useAction } from '../components/ui'
 import { useStore } from '../store'
 import { checkCriteria, fmt, TYPE_LABEL } from '../criteria'
 import type { Criterion, JDForm } from '../types'
@@ -172,7 +172,7 @@ function JdPreview() {
       {!has ? (
         <div className="py-16 text-center text-sm text-slate-400">
           <p>Fill in the role details and click <b>Generate job description</b>. The JD appears here.</p>
-          <p className="mt-2">Already have a JD? Attach it in the <button type="button" className="font-medium text-indigo-600 hover:underline" onClick={() => set({ tab: 'assistant' })}>Assistant</button>; it shows up here to review and edit.</p>
+          <p className="mt-2">Already have a JD? Attach it in the <LinkButton onClick={() => set({ tab: 'assistant' })}>Assistant</LinkButton>; it shows up here to review and edit.</p>
         </div>
       ) : (
         <>

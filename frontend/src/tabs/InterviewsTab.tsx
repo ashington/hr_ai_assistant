@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { TYPE_LABEL } from '../criteria'
 import { generateQuestions, printView } from '../actions'
-import { Button, Card, ErrorText, PageHeader, Pill, RecBadge, StatusBadge, SuccessText, useAction } from '../components/ui'
+import { Button, Card, ErrorText, LinkButton, PageHeader, Pill, RecBadge, StatusBadge, SuccessText, useAction } from '../components/ui'
 import { isScore, questionCriterion, roundScore, SCORE_LABEL, SCORES } from '../interviewScore'
 import { candidateName, candidateStatus, emptyGrade, useStore } from '../store'
 import { ROUND_LABEL, ROUNDS, type Candidate, type Question, type Round, type Score } from '../types'
@@ -12,7 +12,7 @@ export function ScoreButtons({ value, onChange }: { value: Score | null; onChang
     <div className="inline-flex items-center gap-1" role="radiogroup" aria-label="Score">
       {SCORES.map((n) => (
         <button key={n} role="radio" aria-checked={value === n} title={`${n} – ${SCORE_LABEL[n]}`} onClick={() => onChange(value === n ? null : n)}
-          className={`h-8 w-8 rounded-md border text-sm font-semibold ${value === n ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}>
+          className={`h-9 w-9 rounded-lg border text-sm font-semibold ${value === n ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}>
           {n}
         </button>
       ))}
@@ -290,7 +290,7 @@ function LongText({ text }: { text: string }) {
   return (
     <div>
       <p className={`whitespace-pre-line text-slate-700 wrap-break-word ${long && !full ? 'line-clamp-4' : ''}`}>{text}</p>
-      {long && <button onClick={() => setFull(!full)} className="mt-1 text-xs font-medium text-indigo-700 hover:underline">{full ? 'Show less' : 'Show full answer'}</button>}
+      {long && <LinkButton onClick={() => setFull(!full)} aria-expanded={full} className="mt-1 text-xs">{full ? 'Show less' : 'Show full answer'}</LinkButton>}
     </div>
   )
 }
@@ -333,7 +333,7 @@ function RoundVerdict({ round, candidateId }: { round: Round; candidateId: strin
             <div className="inline-flex gap-1">
               {(['Proceed', 'Reject'] as const).map((d) => (
                 <button key={d} aria-pressed={g.decision === d} onClick={() => setGrade(candidateId, round, { decision: g.decision === d ? null : d })}
-                  className={`rounded-md border px-3 py-1.5 text-sm font-medium ${g.decision === d ? (d === 'Proceed' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-rose-600 bg-rose-600 text-white') : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}>
+                  className={`h-9 rounded-lg border px-3.5 text-sm font-medium ${g.decision === d ? (d === 'Proceed' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-rose-600 bg-rose-600 text-white') : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}>
                   {d}
                 </button>
               ))}

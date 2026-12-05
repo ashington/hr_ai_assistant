@@ -60,7 +60,7 @@ export function ExportTab() {
                     <li key={c.id} className="flex items-center gap-3 py-1.5">
                       <span className="w-7 text-xs tabular-nums text-slate-400">#{rank}</span>
                       <span className="min-w-0 flex-1 text-sm font-medium text-slate-800 wrap-anywhere">{candidateName(c)}</span>
-                      <Button variant="secondary" className="px-2.5! py-1!" onClick={() => printView({ kind: 'candidate', id: c.id })}>PDF</Button>
+                      <Button variant="secondary" size="sm" onClick={() => printView({ kind: 'candidate', id: c.id })}>PDF</Button>
                     </li>
                   ))}
                 </ul>

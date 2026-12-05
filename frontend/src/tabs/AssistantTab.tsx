@@ -4,7 +4,7 @@ import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { addResumes, analyzeJd, compareCandidates, downloadExcel, errMsg, loadJdFile, resetForNewJd, screenCandidates } from '../actions'
 import { JobStatus } from '../components/JobStatus'
-import { Button, PageHeader } from '../components/ui'
+import { Button, LinkButton, PageHeader } from '../components/ui'
 import { candidateName, rankedCandidates, useStore } from '../store'
 
 type Kind = 'jd' | 'resume'
@@ -222,7 +222,7 @@ function Welcome({ hasJob, busy, onAttach, onWriteJd }: { hasJob: boolean; busy:
             <p className="mt-1 text-sm text-indigo-950">Have a job description? Attach it with the resumes (or paste its text below) and press Send.</p>
             <div className="mt-3"><Button onClick={onAttach} disabled={busy}>📎 Attach JD and resumes</Button></div>
             <p className="mt-3 text-xs text-indigo-900">
-              No JD yet? <button type="button" className="font-medium text-indigo-700 underline hover:text-indigo-900" onClick={onWriteJd}>Create one in Job setup</button>, then come back to add resumes.
+              No JD yet? <LinkButton className="underline" onClick={onWriteJd}>Create one in Job setup</LinkButton>, then come back to add resumes.
             </p>
           </>
         )}

@@ -1,7 +1,7 @@
 import { TYPE_LABEL } from '../criteria'
 import { useState } from 'react'
 import { addResumes, printView, screenCandidates } from '../actions'
-import { Button, Card, Empty, ErrorText, FileDrop, List, PageHeader, PCT_COLOR, Pill, RecBadge, ScoreBar, StatusBadge, SuccessText, useAction } from '../components/ui'
+import { Button, Card, Empty, ErrorText, FileDrop, LinkButton, List, PageHeader, PCT_COLOR, Pill, RecBadge, ScoreBar, StatusBadge, SuccessText, useAction } from '../components/ui'
 import { candidateName, candidateStatus, rankedCandidates, useStore } from '../store'
 import type { Candidate, ParsedFile } from '../types'
 
@@ -162,7 +162,7 @@ function MustHaveGaps({ gaps, scores }: { gaps: string[]; scores: { criterion: s
           className="rounded-full border border-rose-200 px-2 py-0.5 text-xs font-medium text-rose-700 hover:bg-rose-50">+{hidden} more</button>
       )}
       {all && gaps.length > GAPS_SHOWN && (
-        <button type="button" onClick={() => setAll(false)} aria-expanded className="text-xs font-medium text-slate-500 underline hover:text-slate-700">Show fewer</button>
+        <LinkButton onClick={() => setAll(false)} aria-expanded className="text-xs">Show fewer</LinkButton>
       )}
     </div>
   )

@@ -1,6 +1,7 @@
 import { jdSource } from '../actions'
 import { checkCriteria } from '../criteria'
 import { useStore } from '../store'
+import { LinkButton } from './ui'
 
 /**
  * The one job shared by Job setup, the Assistant, Candidates, Compare and Interviews, described
@@ -24,7 +25,7 @@ export function JobStatus({ onOpen }: { onOpen?: () => void }) {
         </>
       ) : <span>None yet</span>}
       {onOpen && source && (
-        <button type="button" onClick={onOpen} className="ml-auto font-medium text-indigo-600 hover:underline">Open in Job setup →</button>
+        <LinkButton onClick={onOpen} className="ml-auto">Open in Job setup →</LinkButton>
       )}
     </div>
   )
