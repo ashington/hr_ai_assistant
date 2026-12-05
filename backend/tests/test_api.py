@@ -83,7 +83,7 @@ def test_compare_ranks_in_code(client, fake_llm):
     b = screen(client, "b", "NAME: Bob\n" + "x" * 60)
     out = client.post("/api/compare", json={"jd_text": JD, "results": [a, b]}).json()
     assert [x["candidate_id"] for x in out["ranking"]] == ["b", "a"]
-    assert out["ranking"][0]["rank"] == 1 and out["ranking"][0]["rationale"].startswith("Bob ranks #1 of 2")
+    assert out["ranking"][0]["rank"] == 1 and out["ranking"][0]["fit_reasons"] == ["Python evidence for label 1"]
 
 def test_interview_truncates_to_count(client):
     out = client.post("/api/interview", json={"jd_text": JD, "round": "R2", "count": 20}).json()

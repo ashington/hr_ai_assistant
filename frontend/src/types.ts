@@ -54,9 +54,11 @@ export interface RankedCandidate {
   rank: number
   match_pct: number
   recommendation: Recommendation
-  /** written by the backend from a template; names inserted there, not by the AI */
-  rationale: string
-  rationale_source: 'ai' | 'fallback'
+  /** short reasons, most important first (must-haves first); either list may be empty.
+   * Missing on comparisons saved before reasons were split into fit / not fit. */
+  fit_reasons?: string[]
+  unfit_reasons?: string[]
+  reasons_source?: 'ai' | 'screening'
 }
 
 export interface CompareResponse { ranking: RankedCandidate[]; summary: string; notice?: string | null }

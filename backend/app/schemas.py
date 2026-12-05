@@ -163,25 +163,30 @@ class ScreenResult(ScreenOut):
 
 # ---------- Compare ----------
 # The model sees candidates only as neutral labels (C1, C2, ... in rank order): never names or
-# internal ids. It returns structured reasons; compare.py checks them and writes all user-facing
-# text from templates, inserting names itself.
-CompareText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=300)]
+# internal ids. It returns short reasons, each tied to a JD criterion; compare.py checks every
+# reason against that criterion's score, orders and de-duplicates them, and names come from records.
+ReasonText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=160)]
+
+
+class Reason(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    criterion: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    text: ReasonText
 
 
 class CandidateReasoning(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     candidate: Annotated[str, StringConstraints(pattern=r"^C[0-9]{1,2}$")]
-    strengths: list[CompareText] = Field(min_length=1, max_length=3)
-    gaps: list[CompareText] = Field(max_length=3)
-    trade_off: CompareText
+    fit_reasons: list[Reason] = Field(max_length=8)
+    unfit_reasons: list[Reason] = Field(max_length=8)
 
 
 class CompareOut(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     candidates: list[CandidateReasoning] = Field(min_length=1, max_length=25)
-    key_trade_off: CompareText
 
 
 class CompareRequest(BaseModel):
@@ -202,8 +207,11 @@ class RankedCandidate(BaseModel):
     rank: int
     match_pct: float
     recommendation: Recommendation
-    rationale: str  # built from a template; names inserted by Python
-    rationale_source: Literal["ai", "fallback"]  # fallback = from screening data (AI reasons missing or invalid)
+    # Short, evidence-based reasons in priority order (must-haves first). No ranks, scores,
+    # verdicts or comparisons: those have their own columns.
+    fit_reasons: list[str]
+    unfit_reasons: list[str]
+    reasons_source: Literal["ai", "screening"]  # screening = built from criterion scores (AI reasons missing or invalid)
 
 
 class CompareResponse(BaseModel):

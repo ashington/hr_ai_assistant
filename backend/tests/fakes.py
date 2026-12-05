@@ -3,7 +3,7 @@ import re
 
 from app.schemas import (
     CandidateProfile, CompareOut, CriteriaOut, Criterion, CriterionScore, InterviewOut,
-    CandidateReasoning, JDContent, Question, ScreenOut,
+    CandidateReasoning, JDContent, Question, Reason, ScreenOut,
 )
 
 CRITERIA = [
@@ -57,10 +57,11 @@ class FakeLLM:
             if isinstance(self.compare, Exception):
                 raise self.compare
             labels = re.findall(r'"candidate": "(C\d+)"', prompt)
-            return self.compare or CompareOut(
-                candidates=[CandidateReasoning(candidate=l, strengths=[f"evidence for rank {l[1:]}"], gaps=[], trade_off="Solid overall") for l in labels],
-                key_trade_off="Depth versus breadth of experience",
-            )
+            return self.compare or CompareOut(candidates=[
+                CandidateReasoning(candidate=l, fit_reasons=[Reason(criterion="Python backend development", text=f"Python evidence for label {l[1:]}")],
+                                   unfit_reasons=[])
+                for l in labels
+            ])
         if schema is InterviewOut:
             # cycles through: exact name, different case, unknown name, none
             crit = ["PostgreSQL", "python BACKEND development", "Rust", None]

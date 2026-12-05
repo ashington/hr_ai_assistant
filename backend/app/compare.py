@@ -1,18 +1,27 @@
-"""Compare & rank: deterministic identity handling and explanation text.
+"""Compare & rank: deterministic identity handling and fit / not-fit reasons.
 
 Ranking, scores and verdicts come from screening (scoring.rank_results). The model only supplies
-reasons, and only for neutral labels (C1, C2, ... in rank order); it never sees names or internal
-ids. Every user-facing sentence is built here from templates, and names come from the candidate
-records, so a name can never be wrong or swapped and an id can never be shown.
+short reasons, and only for neutral labels (C1, C2, ... in rank order); it never sees names or
+internal ids. Every reason must name a JD criterion and agree with that criterion's score, so a
+strength can't be claimed for a 2/10 criterion. Reasons are ordered must-haves first, de-duplicated,
+and topped up from screening evidence, so every missing must-have is always listed.
 """
 import json
 import re
 from collections import Counter
 
-from .schemas import CandidateReasoning, CompareOut, RankedCandidate, ScreenResult
+from .schemas import CandidateReasoning, CompareOut, CriterionScore, RankedCandidate, Reason, ScreenResult
 
 _LABEL_IN_TEXT = re.compile(r"\bC[0-9]{1,2}\b", re.IGNORECASE)
-FALLBACK_NOTE = "AI explanation unavailable; based on screening results."
+# Ranking talk, verdicts and comparisons belong in their own columns, never in a reason.
+_COMMENTARY = re.compile(
+    r"\b(rank(s|ed|ing)?|top candidate|other candidates?|the others|compared (to|with)|"
+    r"strong fit|possible fit|not a fit|match (score|percentage))\b|#\d", re.IGNORECASE)
+_NO_EVIDENCE = re.compile(r"\bno evidence\b|not assessed", re.IGNORECASE)
+FIT_MIN_SCORE = 5    # a fit reason needs at least partial evidence (5/10)
+UNFIT_MAX_SCORE = 6  # a not-fit reason can't be about a solid (7+) criterion
+DATA_FIT_SCORE = 7   # screening-based fit reasons: solid evidence only
+DATA_UNFIT_SCORE = 4  # screening-based not-fit reasons: weak or no evidence
 
 
 def label(rank: int) -> str:
@@ -74,7 +83,7 @@ def _mentions_someone(text: str, ranked: list[ScreenResult]) -> bool:
         return True
     low = text.lower()
     for r in ranked:
-        if r.candidate_id and r.candidate_id.lower() in low:
+        if r.candidate_id and re.search(rf"\b{re.escape(r.candidate_id.lower())}\b", low):
             return True
         name = r.profile.name.strip().lower()
         if len(name) >= 3 and re.search(rf"\b{re.escape(name)}\b", low):
@@ -82,72 +91,94 @@ def _mentions_someone(text: str, ranked: list[ScreenResult]) -> bool:
     return False
 
 
-def valid_reasons(out: CompareOut | None, ranked: list[ScreenResult]) -> dict[str, CandidateReasoning]:
-    """label -> reasoning, keeping only entries that are safe to show for exactly that candidate.
-    Unknown labels are dropped; a label given twice is dropped entirely (never guess which one);
-    entries whose text mentions any candidate are dropped."""
+def _key(name: str) -> str:
+    return " ".join(name.lower().split())
+
+
+def _order(r: ScreenResult):
+    """Priority of a criterion: must-haves first, then higher weight, then JD order."""
+    pos = {_key(s.criterion): i for i, s in enumerate(r.criterion_scores)}
+    by = {_key(s.criterion): s for s in r.criterion_scores}
+    return lambda crit: (by[crit].type != "must", -by[crit].weight, pos[crit])
+
+
+def _short(text: str, limit: int = 110) -> str:
+    text = " ".join(text.split()).strip(" \"'.")
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _data_fit(s: CriterionScore) -> str:
+    return f"{s.criterion}: {_short(s.evidence)}"
+
+
+def _data_unfit(s: CriterionScore) -> str:
+    if _NO_EVIDENCE.search(s.evidence):
+        return f"No evidence of {s.criterion} in resume"  # missing evidence, not a confirmed lack
+    return f"Weak evidence of {s.criterion}: {_short(s.evidence)}"
+
+
+def _clean(reasons: list[Reason], r: ScreenResult, ranked: list[ScreenResult], fit: bool) -> list[tuple[str, str]]:
+    """(criterion key, text) for the model's reasons that are safe and consistent with the scores."""
+    by = {_key(s.criterion): s for s in r.criterion_scores}
+    out, seen_crit, seen_text = [], set(), set()
+    for x in reasons:
+        k, text = _key(x.criterion), " ".join(x.text.split()).rstrip(".")
+        s = by.get(k)
+        if s is None or k in seen_crit or text.lower() in seen_text:
+            continue  # unknown criterion, or overlaps a reason already kept
+        if (fit and s.score < FIT_MIN_SCORE) or (not fit and s.score > UNFIT_MAX_SCORE):
+            continue  # contradicts the evidence-based score
+        if _mentions_someone(text, ranked) or _COMMENTARY.search(text):
+            continue
+        out.append((k, text[:1].upper() + text[1:]))
+        seen_crit.add(k)
+        seen_text.add(text.lower())
+    return out
+
+
+def reasons_for(r: ScreenResult, ai: CandidateReasoning | None, ranked: list[ScreenResult]):
+    """(fit_reasons, unfit_reasons, source) for one candidate, each list in priority order."""
+    order = _order(r)
+    data_fit = [(_key(s.criterion), _data_fit(s)) for s in r.criterion_scores if s.score >= DATA_FIT_SCORE]
+    data_unfit = [(_key(s.criterion), _data_unfit(s)) for s in r.criterion_scores if s.score <= DATA_UNFIT_SCORE]
+    ai_fit = _clean(ai.fit_reasons, r, ranked, fit=True) if ai else []
+    ai_unfit = _clean(ai.unfit_reasons, r, ranked, fit=False) if ai else []
+    fit = ai_fit or data_fit
+    unfit = ai_unfit or data_unfit
+    # Every missing must-have is always listed, even if the model left it out.
+    covered = {k for k, _ in unfit}
+    unfit += [(k, t) for k, t in data_unfit if k not in covered and k in {_key(g) for g in r.must_have_gaps}]
+    fit.sort(key=lambda kt: order(kt[0]))
+    unfit.sort(key=lambda kt: order(kt[0]))
+    source = "ai" if ai_fit or ai_unfit else "screening"
+    return [t for _, t in fit], [t for _, t in unfit], source
+
+
+def ai_reasons(out: CompareOut | None, ranked: list[ScreenResult]) -> dict[str, CandidateReasoning]:
+    """label -> the model's entry. Unknown labels are dropped, and a label given twice is dropped
+    entirely: reasons are never guessed onto a candidate."""
     if out is None:
         return {}
     labels = {label(i) for i in range(1, len(ranked) + 1)}
     seen = Counter(c.candidate for c in out.candidates)
-    keep = {}
-    for c in out.candidates:
-        if c.candidate not in labels or seen[c.candidate] > 1:
-            continue
-        texts = [*c.strengths, *c.gaps, c.trade_off]
-        if any(_mentions_someone(t, ranked) for t in texts):
-            continue
-        keep[c.candidate] = c
-    return keep
+    return {c.candidate: c for c in out.candidates if c.candidate in labels and seen[c.candidate] == 1}
 
 
-def _sentence(text: str) -> str:
-    text = text.strip().rstrip(".;")
-    return f"{text[:1].upper()}{text[1:]}." if text else ""
-
-
-def _list(items: list[str]) -> str:
-    return "; ".join(i.strip().rstrip(".;") for i in items if i.strip())
-
-
-def _tie_note(rank: int, ranked: list[ScreenResult], names: dict[str, str]) -> str:
-    if rank == 1:
-        return ""
-    r, above = ranked[rank - 1], ranked[rank - 2]
-    if r.match_pct != above.match_pct:
-        return ""
-    why = "more missing must-haves" if len(r.must_have_gaps) > len(above.must_have_gaps) else "alphabetical order"
-    return f" Tied on match with {names[above.candidate_id]}; placed below on {why}."
-
-
-def build(ranked: list[ScreenResult], out: CompareOut | None, notice: str | None = None):
-    """The ranking rows and summary, all text from templates. Returns (rows, summary)."""
+def build(ranked: list[ScreenResult], out: CompareOut | None):
+    """The ranking rows and summary. Returns (rows, summary)."""
     names = display_names(ranked)
-    reasons = valid_reasons(out, ranked)
-    n = len(ranked)
+    ai = ai_reasons(out, ranked)
     rows = []
     for rank, r in enumerate(ranked, 1):
-        name = names[r.candidate_id]
-        head = f"{name} ranks #{rank} of {n} with a {r.match_pct:g}% match ({r.recommendation})."
-        head += _tie_note(rank, ranked, names)
-        missing = f" Missing must-haves: {_list(r.must_have_gaps)}." if r.must_have_gaps else ""
-        reason = reasons.get(label(rank))
-        if reason:
-            strengths = f" Strengths: {_list(reason.strengths)}."
-            gaps = f" Gaps: {_list(reason.gaps)}." if reason.gaps else ""
-            text, source = f"{head}{strengths}{gaps}{missing} {_sentence(reason.trade_off)}", "ai"
-        else:
-            strengths = f" Strengths: {_list(r.strengths[:2])}." if r.strengths else ""
-            gaps = f" Gaps: {_list(r.gaps[:2])}." if r.gaps else ""
-            text, source = f"{head}{strengths}{gaps}{missing} ({FALLBACK_NOTE})", "fallback"
+        fit, unfit, source = reasons_for(r, ai.get(label(rank)), ranked)
         rows.append(RankedCandidate(
-            candidate_id=r.candidate_id, name=name, rank=rank, match_pct=r.match_pct,
-            recommendation=r.recommendation, rationale=" ".join(text.split()), rationale_source=source,
+            candidate_id=r.candidate_id, name=names[r.candidate_id], rank=rank, match_pct=r.match_pct,
+            recommendation=r.recommendation, fit_reasons=fit, unfit_reasons=unfit, reasons_source=source,
         ))
-    return rows, summary(ranked, names, out, reasons)
+    return rows, summary(ranked, names)
 
 
-def summary(ranked: list[ScreenResult], names: dict[str, str], out: CompareOut | None, reasons: dict) -> str:
+def summary(ranked: list[ScreenResult], names: dict[str, str]) -> str:
     top = ranked[0]
     parts = [f"{names[top.candidate_id]} ranks first with a {top.match_pct:g}% match ({top.recommendation})."]
     if len(ranked) > 1 and ranked[1].match_pct == top.match_pct:
@@ -158,6 +189,4 @@ def summary(ranked: list[ScreenResult], names: dict[str, str], out: CompareOut |
     shortlist = [names[r.candidate_id] for r in ranked if r.recommendation != "Not a fit"][:3]
     parts.append(f"Interview first: {', '.join(shortlist)}." if shortlist
                  else "No compared candidate is a Strong or Possible fit.")
-    if out and not _mentions_someone(out.key_trade_off, ranked):
-        parts.append(f"Key trade-off: {_sentence(out.key_trade_off)}")
     return " ".join(parts)

@@ -93,7 +93,12 @@ export function AssistantTab() {
       const st = useStore.getState()
       const ranked = rankedCandidates(st)
       if (!ranked.length) return
-      const why = new Map(st.comparison?.ranking.map((r) => [r.candidate_id, r.rationale]))
+      // Top two reasons each way; a "Not a fit" leads with why not.
+      const why = new Map(st.comparison?.ranking.map((r) => {
+        const fit = (r.fit_reasons ?? []).slice(0, 2).join('; '), unfit = (r.unfit_reasons ?? []).slice(0, 2).join('; ')
+        const parts = [fit && `Fit: ${fit}`, unfit && `Not fit: ${unfit}`].filter(Boolean)
+        return [r.candidate_id, (r.recommendation === 'Not a fit' ? parts.reverse() : parts).join(' · ')]
+      }))
       const table = ['| # | Candidate | Match | Verdict | Why |', '|---|---|---|---|---|',
         ...ranked.map((c) => `| ${c.rank} | ${candidateName(c)} | ${Math.round(c.result!.match_pct)}% | ${c.result!.recommendation} | ${(why.get(c.id) || c.result!.summary).replace(/\|/g, '/').replace(/\n/g, ' ')} |`)].join('\n')
       say(`## Screening report\n\n${st.comparison?.summary ?? ''}\n\n${table}\n\nOpen **Candidates** for the full report on each person (with evidence), or **Interviews** for R1–R3 questions.`, true)

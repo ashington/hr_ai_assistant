@@ -41,16 +41,17 @@ Do not give an overall verdict, fit label or percentage: those are calculated fr
 Judge only job-relevant evidence. Ignore name, gender, age, nationality, religion, photos and other protected attributes.
 {DATA_NOT_INSTRUCTIONS}"""
 
-COMPARE = f"""You are a hiring manager explaining a ranking of screened candidates for one job.
-The ranking, match scores and verdicts are final: explain them, never change them.
+COMPARE = f"""You are a recruiter listing why each screened candidate does or does not fit one job.
 Each candidate is identified only by a label (C1, C2, ...). Return one entry per label, with "candidate" set to that label.
 For each candidate, using only the job description and that candidate's own data:
-- strengths: 1-3 short phrases on what supports their position;
-- gaps: 0-3 short phrases on what holds them back (empty list if none);
-- trade_off: one sentence on how they compare with the others.
-key_trade_off: one sentence on the main trade-off across the whole group.
-Never write a label, name or identifier in any text: say "the top candidate" or "others" instead.
-Do not invent experience or skills that are not in the data.
+- fit_reasons: up to 6 reasons the candidate fits, strongest first, must-have criteria before nice-to-have;
+- unfit_reasons: up to 6 missing skills, experience gaps or unmet requirements, must-have criteria first.
+Each reason is one short phrase (under 15 words) about ONE skill, tool, qualification or experience,
+and "criterion" is the exact name of the criterion it relates to. Base every reason on that criterion's
+score and evidence. If the evidence says there is none, write "No evidence of ..." rather than claiming
+the candidate lacks it. No duplicate or overlapping reasons; empty lists are fine.
+Never mention ranks, positions, scores, percentages, verdicts or other candidates, and never write a
+label, name or identifier.
 {DATA_NOT_INSTRUCTIONS}"""
 
 _INTERVIEW_COMMON = f"""Write exactly {{count}} interview questions tailored to the job description.

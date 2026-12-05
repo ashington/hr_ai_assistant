@@ -22,7 +22,7 @@ export function PrintRoot() {
   // The JD carries its own title (# heading), so no report header: the PDF matches the preview.
   if (t.kind === 'jd') return <JdDocument markdown={s.jdText} />
 
-  if (t.kind === 'compare') return <div>{header('Candidate comparison')}<ComparisonView />{footer}</div>
+  if (t.kind === 'compare') return <div>{header('Candidate comparison')}<ComparisonView expandAll />{footer}</div>
 
   if (t.kind === 'candidate') {
     const c = s.candidates.find((x) => x.id === t.id)

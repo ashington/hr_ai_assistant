@@ -4,7 +4,7 @@ A one-screen recruitment assistant that runs **entirely on your own Mac** using 
 
 - **Job descriptions**: generate a consistently structured JD from role details, edit it with a live preview, copy it or download DOCX/PDF; criteria and weights are extracted from it (an existing JD can still be dropped into the Assistant chat)
 - **Screening**: each resume gets a match %, a Strong / Possible / Not-a-fit verdict, strengths, gaps, red flags and an **evidence quote for every score**
-- **Compare & rank**: ranking, a short reason for each position, and a criteria heatmap
+- **Compare & rank**: ranking, "Why fit" / "Why not fit" reasons per candidate (must-haves first, each tied to a JD criterion), and a criteria heatmap
 - **Assistant chat**: drop a JD + resumes and get the ranked report in one go
 - **Interviews**: R1 technical, R2 behavioural & case study, R3 HR; up to 20 questions per round with expected answers, each tied to a JD criterion and scored 1–5, a JD-weighted round score, and a Proceed / Reject decision per round
 - **Exports**: Excel report (candidates, criterion scores, interview notes) and PDF reports/scorecards via the browser's print dialog

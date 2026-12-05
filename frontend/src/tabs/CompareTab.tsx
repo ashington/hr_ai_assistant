@@ -21,7 +21,7 @@ export function CompareTab() {
   )
   return (
     <div className="space-y-5">
-      <PageHeader title="Compare & rank" subtitle="Pick two or more screened candidates. Ranking uses the match score; the AI explains the order." />
+      <PageHeader title="Compare & rank" subtitle="Pick two or more screened candidates. Ranking uses the match score; each candidate gets reasons why they fit and why not." />
       <Card title="Who to compare" actions={
         <>
           <Button variant="ghost" onClick={() => setPicked(valid.length === screened.length ? [] : screened.map((c) => c.id))}>
@@ -49,29 +49,64 @@ export function CompareTab() {
   )
 }
 
-export function ComparisonView() {
+const SHOWN = 3
+
+/** One reasons section: the first three, then "View more" for the rest. Hidden when empty. */
+function Reasons({ title, items, tone, expandAll }: { title: string; items: string[]; tone: 'fit' | 'unfit'; expandAll?: boolean }) {
+  const [open, setOpen] = useState(false)
+  if (!items.length) return null
+  const shown = open || expandAll ? items : items.slice(0, SHOWN)
+  const extra = items.length - SHOWN
+  return (
+    <div className="min-w-0">
+      <h4 className={`mb-1 text-xs font-semibold uppercase tracking-wide ${tone === 'fit' ? 'text-emerald-700' : 'text-rose-700'}`}>{title}</h4>
+      <ul className="space-y-1 text-sm text-slate-700">
+        {shown.map((t) => (
+          <li key={t} className="flex gap-2 wrap-anywhere">
+            <span aria-hidden className={`mt-0.5 shrink-0 ${tone === 'fit' ? 'text-emerald-600' : 'text-rose-600'}`}>{tone === 'fit' ? '✓' : '✗'}</span>{t}
+          </li>
+        ))}
+      </ul>
+      {extra > 0 && !expandAll && (
+        <button type="button" className="mt-1 text-xs font-medium text-indigo-600 hover:underline print:hidden" aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}>
+          {open ? 'View less' : `View more (${extra})`}
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function ComparisonView({ expandAll }: { expandAll?: boolean }) {
   const { candidates, comparison } = useStore()
   if (!comparison) return null
   const rows = comparison.ranking.map((r) => ({ r, c: candidates.find((c) => c.id === r.candidate_id) })).filter((x) => x.c?.result)
   const criteria = rows[0]?.c?.result?.criterion_scores.map((s) => s.criterion) ?? []
+  const legacy = comparison.ranking.some((r) => !r.fit_reasons)
   return (
     <div className="space-y-6">
       {comparison.notice && <p className="rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900">{comparison.notice}</p>}
+      {legacy && <p className="rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900">This comparison was made before fit reasons were added. Press Compare again to see them.</p>}
       <p className="rounded-lg bg-indigo-50 p-4 text-sm text-indigo-950">{comparison.summary}</p>
-      <table className="w-full text-sm">
-        <thead><tr className="text-left text-xs uppercase tracking-wide text-slate-500"><th className="pb-2 w-10">#</th><th className="pb-2">Candidate</th><th className="pb-2 w-20">Match</th><th className="pb-2 w-32">Verdict</th><th className="pb-2">Why this position</th></tr></thead>
-        <tbody>
-          {rows.map(({ r }) => (
-            <tr key={r.candidate_id} className="border-t border-slate-100 align-top">
-              <td className="py-2 font-semibold">{r.rank}</td>
-              <td className="py-2 font-medium">{r.name}</td>
-              <td className="py-2 tabular-nums">{Math.round(r.match_pct)}%</td>
-              <td className="py-2"><RecBadge rec={r.recommendation} /></td>
-              <td className="py-2 text-slate-700">{r.rationale}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <ol className="divide-y divide-slate-100">
+        {rows.map(({ r }) => {
+          const fit = <Reasons key="fit" title="Why fit" items={r.fit_reasons ?? []} tone="fit" expandAll={expandAll} />
+          const unfit = <Reasons key="unfit" title="Why not fit" items={r.unfit_reasons ?? []} tone="unfit" expandAll={expandAll} />
+          return (
+            <li key={r.candidate_id} className="break-inside-avoid py-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="w-6 font-semibold tabular-nums">{r.rank}</span>
+                <span className="min-w-0 flex-1 font-medium wrap-anywhere">{r.name}</span>
+                <span className="tabular-nums text-slate-700">{Math.round(r.match_pct)}%</span>
+                <RecBadge rec={r.recommendation} />
+              </div>
+              <div className="mt-2 grid gap-3 pl-9 sm:grid-cols-2">
+                {r.recommendation === 'Not a fit' ? [unfit, fit] : [fit, unfit]}
+              </div>
+            </li>
+          )
+        })}
+      </ol>
       <div className="avoid-break overflow-x-auto">
         <h3 className="mb-2 text-sm font-semibold">Criteria heatmap (score out of 10)</h3>
         <table className="text-xs">

@@ -12,7 +12,7 @@ import uvicorn
 import app.main as main_module
 from app.schemas import (
     CandidateProfile, CompareOut, CriteriaOut, Criterion, CriterionScore, InterviewOut,
-    CandidateReasoning, JDContent, Question, ScreenOut,
+    CandidateReasoning, JDContent, Question, Reason, ScreenOut,
 )
 
 
@@ -63,12 +63,17 @@ class KeywordLLM:
                 summary="Demo result from the keyword-based fake model.",
             )
         if schema is CompareOut:
-            labels = re.findall(r'"candidate": "(C\d+)"', prompt)
-            return CompareOut(
-                candidates=[CandidateReasoning(candidate=l, strengths=["(demo) keyword overlap with the JD"], gaps=["(demo) not real analysis"],
-                                               trade_off="(demo) placed by match score") for l in labels],
-                key_trade_off="(demo) keyword coverage versus depth",
-            )
+            # Demo: one reason per criterion from the scores the prompt carries (fit if >= 7, not fit if <= 4).
+            out = []
+            for block in re.split(r'(?="candidate": "C\d+")', prompt)[1:]:
+                lab = re.match(r'"candidate": "(C\d+)"', block).group(1)
+                crit = re.findall(r'"criterion": "([^"]+)",\s*"type": "\w+",\s*"score": (\d+)', block)
+                out.append(CandidateReasoning(
+                    candidate=lab,
+                    fit_reasons=[Reason(criterion=c, text=f"(demo) solid {c} in resume") for c, sc in crit if int(sc) >= 7],
+                    unfit_reasons=[Reason(criterion=c, text=f"(demo) little evidence of {c}") for c, sc in crit if int(sc) <= 4],
+                ))
+            return CompareOut(candidates=out)
         if schema is InterviewOut:
             n = int(re.search(r"exactly (\d+)", system).group(1))
             names = re.findall(r"^- (.+?) \((?:must|nice), weight", prompt, re.M) or [None]

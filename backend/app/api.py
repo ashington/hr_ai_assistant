@@ -119,7 +119,7 @@ async def compare(req: CompareRequest, llm: LLM = Depends(get_llm)):
         out = await llm.generate(prompts.COMPARE, prompt, CompareOut, task="compare", temperature=0, seed=0)
     except LLMError as e:
         log.warning("compare: using fallback explanations: %s", e)
-        notice = "AI explanations are unavailable right now, so each row explains the ranking from screening results."
+        notice = "AI reasons are unavailable right now, so each candidate's reasons come from their screening evidence."
     rows, summary = compare_text.build(ranked, out)
     return CompareResponse(ranking=rows, summary=summary, notice=notice)
 
