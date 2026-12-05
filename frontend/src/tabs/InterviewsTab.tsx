@@ -294,56 +294,98 @@ function LongText({ text }: { text: string }) {
   )
 }
 
+/**
+ * The round result. Shows how it is built from the question scores (same numbers as
+ * interviewScore.roundScore, which the Excel export uses too): per JD criterion, the questions that
+ * count towards it and their scores, the criterion average and weight, then the weighted score.
+ */
 function RoundVerdict({ round, candidateId }: { round: Round; candidateId: string }) {
   const { grades, questions, criteria, setGrade } = useStore()
   const g = grades[candidateId]?.[round] ?? emptyGrade()
-  const sc = roundScore(questions[round] ?? [], g, criteria)
+  const qs = questions[round] ?? []
+  const sc = roundScore(qs, g, criteria)
+  const scoreOf = (q: Question) => { const v = g.questions[q.question]?.score; return isScore(v) ? v : null }
+  const unrated = qs.map((q, i) => (scoreOf(q) ? null : i + 1)).filter((n): n is number => n != null)
+  const state = sc.rated === 0 ? { label: 'Not started', tone: 'slate' as const }
+    : sc.complete ? { label: 'Complete', tone: 'emerald' as const } : { label: 'In progress', tone: 'amber' as const }
+  const pct = sc.total ? (sc.rated / sc.total) * 100 : 0
   return (
-    <Card title={`${round} final recommendation`}>
-      <div className="flex flex-wrap items-start gap-8">
-        <div><div className="mb-1 text-xs font-medium uppercase text-slate-500">Weighted score</div>
-          {sc.weighted == null
-            ? <div className="text-lg font-semibold text-slate-400">Not yet rated</div>
-            : <div className="text-2xl font-semibold tabular-nums">{sc.weighted.toFixed(2)} <span className="text-base font-normal text-slate-500">/ 5</span></div>}
-          {sc.weighted != null && !sc.complete && (
-            <div className="text-xs text-amber-700">Provisional: {sc.rated}/{sc.total} questions rated</div>
+    <Card title={`${round} round result`} actions={<Pill tone={state.tone}>{state.label}</Pill>}>
+      <div className="grid gap-6 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
+        <div className="space-y-4">
+          <div>
+            <div className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Weighted round score</div>
+            {sc.weighted == null
+              ? <div className="text-lg font-semibold text-slate-400">Not yet rated</div>
+              : <div className="text-3xl font-semibold tabular-nums text-slate-900">{sc.weighted.toFixed(2)} <span className="text-base font-normal text-slate-500">/ 5</span></div>}
+            {sc.weighted != null && !sc.complete && <div className="mt-0.5 text-xs font-medium text-amber-700">Provisional until every question is rated</div>}
+          </div>
+          <div>
+            <div className="flex justify-between text-xs text-slate-600"><span>Questions rated</span><span className="font-medium tabular-nums">{sc.rated}/{sc.total}</span></div>
+            <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuenow={sc.rated} aria-valuemin={0} aria-valuemax={sc.total} aria-label="Questions rated">
+              <div className={`h-full rounded-full ${sc.complete ? 'bg-emerald-500' : 'bg-amber-400'}`} style={{ width: `${pct}%` }} />
+            </div>
+            {unrated.length > 0 && <div className="mt-1.5 text-xs text-amber-700">Not rated yet: {unrated.map((n) => `Q${n}`).join(', ')}</div>}
+          </div>
+          <div>
+            <div className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Decision</div>
+            <div className="inline-flex gap-1">
+              {(['Proceed', 'Reject'] as const).map((d) => (
+                <button key={d} aria-pressed={g.decision === d} onClick={() => setGrade(candidateId, round, { decision: g.decision === d ? null : d })}
+                  className={`rounded-md border px-3 py-1.5 text-sm font-medium ${g.decision === d ? (d === 'Proceed' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-rose-600 bg-rose-600 text-white') : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'}`}>
+                  {d}
+                </button>
+              ))}
+            </div>
+            {!g.decision && <div className="mt-1 text-xs text-slate-400">No decision yet</div>}
+          </div>
+        </div>
+
+        <div className="min-w-0">
+          <div className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">How the score is built</div>
+          {sc.criteria.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead><tr className="text-left text-xs text-slate-500">
+                  <th className="pb-1.5 pr-3 font-medium">JD criterion</th><th className="pb-1.5 pr-3 font-medium">Question scores</th>
+                  <th className="pb-1.5 pr-3 text-right font-medium">Average</th><th className="pb-1.5 text-right font-medium">Weight</th>
+                </tr></thead>
+                <tbody>
+                  {sc.criteria.map((a) => (
+                    <tr key={a.criterion} className="border-t border-slate-100 align-top">
+                      <td className="py-1.5 pr-3 wrap-break-word">{a.criterion}</td>
+                      <td className="py-1.5 pr-3">
+                        <span className="flex flex-wrap gap-1">
+                          {qs.map((q, i) => sc.criterionOf.get(q.question) === a.criterion && (
+                            <span key={i} className={`rounded px-1.5 py-0.5 text-xs tabular-nums ${scoreOf(q) ? 'bg-slate-100 text-slate-700' : 'border border-dashed border-slate-300 text-slate-400'}`}>
+                              Q{i + 1}: {scoreOf(q) ?? '–'}
+                            </span>
+                          ))}
+                        </span>
+                      </td>
+                      <td className="py-1.5 pr-3 text-right font-medium tabular-nums">{a.average.toFixed(2)}</td>
+                      <td className="py-1.5 text-right tabular-nums">{Math.round(a.weight)}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className="text-sm text-slate-400">Rate questions to see the breakdown by JD criterion.</p>}
+          <p className="mt-3 text-xs text-slate-500">
+            Each criterion's average of its rated questions is weighted by the criterion's JD weight. Unrated questions are left out until rated.
+          </p>
+          {sc.unmapped > 0 && (
+            <p className="mt-1 text-xs text-amber-700">
+              {sc.unmapped} question{sc.unmapped > 1 ? 's are' : ' is'} not mapped to a JD criterion and {sc.unmapped > 1 ? 'are' : 'is'} not counted. Pick a criterion on the question to include it.
+            </p>
           )}
         </div>
-        <div><div className="mb-1 text-xs font-medium uppercase text-slate-500">Decision</div>
-          <div className="inline-flex gap-1">
-            {(['Proceed', 'Reject'] as const).map((d) => (
-              <button key={d} onClick={() => setGrade(candidateId, round, { decision: g.decision === d ? null : d })}
-                className={`rounded-md border px-3 py-1 text-xs font-medium ${g.decision === d ? (d === 'Proceed' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-rose-600 bg-rose-600 text-white') : 'border-slate-300 bg-white text-slate-600'}`}>
-                {d}
-              </button>
-            ))}
-          </div></div>
       </div>
-      {sc.unmapped > 0 && (
-        <p className="mt-3 text-xs text-amber-700">
-          {sc.unmapped} question{sc.unmapped > 1 ? 's are' : ' is'} not mapped to a JD criterion and {sc.unmapped > 1 ? 'are' : 'is'} not counted. Pick a criterion on the question to include it.
-        </p>
-      )}
-      {sc.criteria.length > 0 && (
-        <table className="mt-4 w-full max-w-xl text-sm">
-          <thead><tr className="text-left text-xs uppercase text-slate-500">
-            <th className="pb-1 font-medium">JD criterion</th><th className="pb-1 text-right font-medium">Weight</th>
-            <th className="pb-1 text-right font-medium">Rated</th><th className="pb-1 text-right font-medium">Average</th>
-          </tr></thead>
-          <tbody>
-            {sc.criteria.map((a) => (
-              <tr key={a.criterion} className="border-t border-slate-100">
-                <td className="py-1">{a.criterion}</td>
-                <td className="py-1 text-right tabular-nums">{Math.round(a.weight)}%</td>
-                <td className="py-1 text-right tabular-nums">{a.rated}</td>
-                <td className="py-1 text-right tabular-nums">{a.average.toFixed(2)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <textarea value={g.comments} onChange={(e) => setGrade(candidateId, round, { comments: e.target.value })} rows={3}
-        placeholder="Overall comments for this round…" className="mt-4 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+      <label className="mt-5 block border-t border-slate-100 pt-4">
+        <span className="text-sm font-semibold text-slate-700">Round notes</span>
+        <textarea value={g.comments} onChange={(e) => setGrade(candidateId, round, { comments: e.target.value })} rows={3}
+          placeholder="Overall impression, follow-ups, concerns…" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+      </label>
     </Card>
   )
 }
