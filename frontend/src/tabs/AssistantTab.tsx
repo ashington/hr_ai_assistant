@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import Markdown from 'react-markdown'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { addResumes, analyzeJd, compareCandidates, downloadExcel, errMsg, loadJdFile, resetForNewJd, screenCandidates } from '../actions'
 import { Button, PageHeader } from '../components/ui'
@@ -23,6 +23,17 @@ export function AssistantTab() {
   const [dragOver, setDragOver] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const bottom = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const height = useFitHeight(panel)
+
+  // The prompt box grows with its text, up to about 8 lines, then scrolls.
+  useLayoutEffect(() => {
+    const el = input.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 200)}px`
+  }, [text])
 
   const lastText = s.chat.at(-1)?.text
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }) }, [s.chat.length, lastText])
@@ -108,56 +119,100 @@ export function AssistantTab() {
   }
 
   return (
-    <div className="flex h-[calc(100dvh-7rem)] min-h-[28rem] flex-col">
+    <div>
       <PageHeader title="Assistant" subtitle="Upload a JD and resumes here and get a ranked report." />
-      <div className="flex-1 space-y-4 overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
-        onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)}
+      {/* One panel fills the rest of the screen: history scrolls, the composer stays at the bottom. */}
+      <div ref={panel} style={{ height }} className="relative flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
+        onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false) }}
         onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files) }}>
-        <Bubble role="assistant" text={welcome(s.maxCandidates)} />
-        {s.chat.map((m) => (
-          <div key={m.id}>
-            <Bubble role={m.role} text={m.text} />
-            {m.actions && (
-              <div className="ml-11 mt-2 flex flex-wrap gap-2">
-                <Button variant="secondary" onClick={() => s.setTab('candidates')}>Candidate reports</Button>
-                <Button variant="secondary" onClick={() => s.setTab('compare')}>Comparison</Button>
-                <Button variant="secondary" onClick={() => s.setTab('interviews')}>Interview questions</Button>
-                <Button onClick={() => downloadExcel().catch((e) => say(`⚠️ ${errMsg(e)}`))}>Download Excel</Button>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className={`${COLUMN} space-y-5 py-6`}>
+            <Bubble role="assistant" text={welcome(s.maxCandidates)} />
+            {s.chat.map((m) => (
+              <div key={m.id}>
+                <Bubble role={m.role} text={m.text} />
+                {m.actions && (
+                  <div className="ml-11 mt-2 flex flex-wrap gap-2">
+                    <Button variant="secondary" onClick={() => s.setTab('candidates')}>Candidate reports</Button>
+                    <Button variant="secondary" onClick={() => s.setTab('compare')}>Comparison</Button>
+                    <Button variant="secondary" onClick={() => s.setTab('interviews')}>Interview questions</Button>
+                    <Button onClick={() => downloadExcel().catch((e) => say(`⚠️ ${errMsg(e)}`))}>Download Excel</Button>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-        ))}
-        {dragOver && <div className="rounded-xl border-2 border-dashed border-indigo-400 bg-indigo-50 p-6 text-center text-sm text-indigo-700">Drop files to attach</div>}
-        <div ref={bottom} />
-      </div>
-
-      <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-        {pending.length > 0 && (
-          <div className="mb-2 flex flex-wrap gap-2">
-            {pending.map((p, i) => (
-              <span key={i} className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 py-1 pl-2 pr-1 text-xs">
-                <span className="max-w-48 truncate">{p.file.name}</span>
-                <select value={p.kind} onChange={(e) => setPending(pending.map((x, k) => (k === i ? { ...x, kind: e.target.value as Kind } : x)))}
-                  className={`rounded border-0 px-1 py-0.5 text-xs font-medium ${p.kind === 'jd' ? 'bg-indigo-100 text-indigo-800' : 'bg-emerald-100 text-emerald-800'}`}>
-                  <option value="jd">Job description</option><option value="resume">Resume</option>
-                </select>
-                <button className="px-1 text-slate-400 hover:text-rose-600" onClick={() => setPending(pending.filter((_, k) => k !== i))}>✕</button>
-              </span>
             ))}
+            <div ref={bottom} />
+          </div>
+        </div>
+        {dragOver && (
+          <div className="pointer-events-none absolute inset-2 grid place-items-center rounded-xl border-2 border-dashed border-indigo-400 bg-indigo-50/90 text-sm font-medium text-indigo-700">
+            Drop files to attach
           </div>
         )}
-        <div className="flex items-end gap-2">
-          <Button variant="secondary" onClick={() => fileInput.current?.click()} disabled={!!s.busy}>📎 Attach</Button>
-          <input ref={fileInput} type="file" hidden multiple accept=".pdf,.docx" onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder="…or paste a job description"
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
-            className="max-h-40 min-h-10 flex-1 resize-y rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500" />
-          <Button onClick={send} disabled={!!s.busy || (!pending.length && !text.trim())}>Send</Button>
+
+        <div className="shrink-0 border-t border-slate-200 bg-slate-50/60 py-3">
+          <div className={COLUMN}>
+            <div className="rounded-xl border border-slate-300 bg-white focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500">
+              {pending.length > 0 && (
+                <div className="flex max-h-28 flex-wrap gap-2 overflow-y-auto border-b border-slate-100 p-2">
+                  {pending.map((p, i) => (
+                    <span key={i} className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 py-1 pl-2 pr-1 text-xs">
+                      <span className="max-w-56 truncate" title={p.file.name}>{p.file.name}</span>
+                      <select value={p.kind} onChange={(e) => setPending(pending.map((x, k) => (k === i ? { ...x, kind: e.target.value as Kind } : x)))}
+                        className={`rounded border-0 px-1 py-0.5 text-xs font-medium ${p.kind === 'jd' ? 'bg-indigo-100 text-indigo-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                        <option value="jd">Job description</option><option value="resume">Resume</option>
+                      </select>
+                      <button className="px-1 text-slate-400 hover:text-rose-600" aria-label={`Remove ${p.file.name}`} onClick={() => setPending(pending.filter((_, k) => k !== i))}>✕</button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <textarea ref={input} value={text} onChange={(e) => setText(e.target.value)} rows={2} aria-label="Message"
+                placeholder="Paste a job description, or attach a JD and resumes"
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
+                className="block w-full resize-none rounded-xl bg-transparent px-3 py-2.5 text-sm outline-none" />
+              <div className="flex items-center gap-2 px-2 pb-2">
+                <Button variant="ghost" onClick={() => fileInput.current?.click()} disabled={!!s.busy}>📎 Attach files</Button>
+                <input ref={fileInput} type="file" hidden multiple accept=".pdf,.docx" onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
+                <span className="ml-auto hidden text-xs text-slate-400 sm:inline">Enter to send · Shift+Enter for a new line</span>
+                <Button onClick={send} disabled={!!s.busy || (!pending.length && !text.trim())}>Send</Button>
+              </div>
+            </div>
+            {pending.length > 0 && <p className="mt-1.5 text-xs text-slate-500">Check each file is marked correctly as a job description or a resume.</p>}
+          </div>
         </div>
-        {pending.length > 0 && <p className="mt-1.5 text-xs text-slate-500">Check each file is marked correctly as a job description or a resume.</p>}
       </div>
     </div>
   )
+}
+
+/** Width of the conversation column: wide enough for reports and tables, still comfortable to read. */
+const COLUMN = 'mx-auto w-full max-w-6xl px-4 md:px-6'
+
+/** Height that takes the panel from where it starts to the bottom of the window (never under 420px).
+ * Re-measured when the window resizes or something above it (status bars) appears or goes. */
+function useFitHeight(ref: RefObject<HTMLElement | null>) {
+  const [h, setH] = useState<number>()
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = ref.current
+      if (!el) return
+      const top = el.getBoundingClientRect().top + window.scrollY
+      const pad = parseFloat(getComputedStyle(el.parentElement!.parentElement!).paddingBottom) || 0
+      setH(Math.max(420, Math.floor(window.innerHeight - top - pad)))
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(document.querySelector('main') ?? document.body)
+    window.addEventListener('resize', fit)
+    return () => { ro.disconnect(); window.removeEventListener('resize', fit) }
+  }, [ref])
+  return h
+}
+
+/** Report tables scroll sideways inside the message if they're wider than it. */
+const MD: Components = {
+  table: ({ node: _n, ...p }) => <div className="my-2 overflow-x-auto"><table {...p} /></div>,
 }
 
 function Bubble({ role, text }: { role: 'user' | 'assistant'; text: string }) {
@@ -165,9 +220,10 @@ function Bubble({ role, text }: { role: 'user' | 'assistant'; text: string }) {
   return (
     <div className={`flex gap-3 ${mine ? 'flex-row-reverse' : ''}`}>
       <div className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-semibold ${mine ? 'bg-slate-200 text-slate-700' : 'bg-indigo-600 text-white'}`}>{mine ? 'You' : 'AI'}</div>
-      <div className={`max-w-[min(85%,56rem)] rounded-2xl px-4 py-2.5 text-sm ${mine ? 'whitespace-pre-wrap bg-indigo-600 text-white' : 'bg-slate-100 text-slate-800'}
-        [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_li]:ml-5 [&_li]:list-disc [&_p]:my-1.5 [&_table]:my-2 [&_table]:w-full [&_td]:border-t [&_td]:border-slate-200 [&_td]:px-2 [&_td]:py-1 [&_td]:align-top [&_th]:px-2 [&_th]:py-1 [&_th]:text-left`}>
-        {mine ? text : <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown>}
+      {/* Your messages: up to 75% wide, right-aligned. AI messages (reports, tables): the full column. */}
+      <div className={`min-w-0 rounded-2xl px-4 py-3 text-sm leading-relaxed ${mine ? 'max-w-[75%] whitespace-pre-wrap wrap-break-word bg-indigo-600 text-white' : 'flex-1 bg-slate-100 text-slate-800'}
+        [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_li]:ml-5 [&_li]:list-disc [&_p]:my-1.5 [&_table]:w-full [&_table]:min-w-[36rem] [&_td]:border-t [&_td]:border-slate-200 [&_td]:px-2 [&_td]:py-1.5 [&_td]:align-top [&_td:not(:last-child)]:whitespace-nowrap [&_td:last-child]:min-w-72 [&_th]:whitespace-nowrap [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-slate-500`}>
+        {mine ? text : <Markdown remarkPlugins={[remarkGfm]} components={MD}>{text}</Markdown>}
       </div>
     </div>
   )
