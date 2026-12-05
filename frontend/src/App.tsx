@@ -66,7 +66,8 @@ function Shell() {
         <main className="min-w-0 flex-1">
           <HealthBanner />
           <BusyBar />
-          <div className="mx-auto max-w-6xl p-4 md:p-6"><View /></div>
+          {/* One page frame for every tab: same gutters, left edge and max width (wide enough for side-by-side work). */}
+          <div className="w-full max-w-[1600px] px-4 py-5 md:px-8 md:py-6"><View /></div>
         </main>
       </div>
       <div id="print-root" className="p-2"><PrintRoot /></div>

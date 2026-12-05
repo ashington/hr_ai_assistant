@@ -55,7 +55,7 @@ function CandidateCard({ c }: { c: Candidate & { rank?: number } }) {
   return (
     <section className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm">
       {/* Left: score + details (text wraps). Right: actions, which move to their own row when space runs out. */}
-      <div className="flex flex-wrap items-start gap-x-4 gap-y-3 p-4">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3 px-5 py-4">
         <div className="w-14 shrink-0 pt-0.5 text-center">
           {r ? <MatchCircle pct={r.match_pct} /> : <div className="text-xl text-slate-300">—</div>}
         </div>

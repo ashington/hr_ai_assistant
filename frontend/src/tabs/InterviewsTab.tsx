@@ -97,7 +97,7 @@ function QuestionList({ questions, round, candidateId }: { questions: Question[]
         const score = isScore(g?.score) ? g.score : null
         return (
           <section key={i} className="rounded-xl border border-slate-200 bg-white shadow-sm">
-            <button className="flex w-full items-start gap-3 p-4 text-left" onClick={() => setOpen(open === i ? null : i)}>
+            <button className="flex w-full items-start gap-3 px-5 py-4 text-left" onClick={() => setOpen(open === i ? null : i)}>
               <span className="mt-0.5 text-sm font-semibold text-indigo-600">Q{i + 1}</span>
               <span className="flex-1 text-sm font-medium text-slate-900">{q.question}</span>
               <Pill>{q.category}</Pill>
@@ -105,7 +105,7 @@ function QuestionList({ questions, round, candidateId }: { questions: Question[]
               {score && <Pill tone={score <= 2 ? 'rose' : 'emerald'}>{score}/5</Pill>}
             </button>
             {open === i && (
-              <div className="space-y-3 border-t border-slate-100 px-4 pb-4 pt-3 text-sm">
+              <div className="space-y-3 border-t border-slate-100 px-5 pb-5 pt-3 text-sm">
                 <div><div className="font-semibold text-slate-700">Expected answer</div><p className="text-slate-700">{q.expected_answer}</p></div>
                 <div><div className="font-semibold text-emerald-700">What good looks like</div><p className="text-slate-700">{q.what_good_looks_like}</p></div>
                 <div><div className="font-semibold text-rose-700">Red flags</div><ul className="list-disc pl-5 text-slate-700">{q.red_flags.map((r, k) => <li key={k}>{r}</li>)}</ul></div>

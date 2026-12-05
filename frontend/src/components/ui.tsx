@@ -34,6 +34,7 @@ export function Card({ title, actions, children, className = '' }: { title?: Rea
   )
 }
 
+/** Title and description at the top of every page (same position and spacing on each tab). */
 export function PageHeader({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <div className="mb-5">

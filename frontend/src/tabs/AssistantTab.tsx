@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { addResumes, analyzeJd, compareCandidates, downloadExcel, errMsg, loadJdFile, resetForNewJd, screenCandidates } from '../actions'
-import { Button } from '../components/ui'
+import { Button, PageHeader } from '../components/ui'
 import { candidateName, rankedCandidates, useStore } from '../store'
 
 type Kind = 'jd' | 'resume'
@@ -108,12 +108,9 @@ export function AssistantTab() {
   }
 
   return (
-    <div className="flex h-[calc(100vh-7rem)] flex-col">
-      <div className="mb-3">
-        <h1 className="text-2xl font-semibold text-slate-900">Assistant</h1>
-        <p className="text-sm text-slate-500">Upload a JD and resumes here and get a ranked report.</p>
-      </div>
-      <div className="flex-1 space-y-4 overflow-y-auto rounded-xl border border-slate-200 bg-white p-5"
+    <div className="flex h-[calc(100dvh-7rem)] min-h-[28rem] flex-col">
+      <PageHeader title="Assistant" subtitle="Upload a JD and resumes here and get a ranked report." />
+      <div className="flex-1 space-y-4 overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
         onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)}
         onDrop={(e) => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files) }}>
         <Bubble role="assistant" text={welcome(s.maxCandidates)} />
@@ -134,7 +131,7 @@ export function AssistantTab() {
         <div ref={bottom} />
       </div>
 
-      <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
+      <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
         {pending.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-2">
             {pending.map((p, i) => (
@@ -168,7 +165,7 @@ function Bubble({ role, text }: { role: 'user' | 'assistant'; text: string }) {
   return (
     <div className={`flex gap-3 ${mine ? 'flex-row-reverse' : ''}`}>
       <div className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-semibold ${mine ? 'bg-slate-200 text-slate-700' : 'bg-indigo-600 text-white'}`}>{mine ? 'You' : 'AI'}</div>
-      <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-sm ${mine ? 'whitespace-pre-wrap bg-indigo-600 text-white' : 'bg-slate-100 text-slate-800'}
+      <div className={`max-w-[min(85%,56rem)] rounded-2xl px-4 py-2.5 text-sm ${mine ? 'whitespace-pre-wrap bg-indigo-600 text-white' : 'bg-slate-100 text-slate-800'}
         [&_h2]:mb-2 [&_h2]:text-base [&_h2]:font-semibold [&_li]:ml-5 [&_li]:list-disc [&_p]:my-1.5 [&_table]:my-2 [&_table]:w-full [&_td]:border-t [&_td]:border-slate-200 [&_td]:px-2 [&_td]:py-1 [&_td]:align-top [&_th]:px-2 [&_th]:py-1 [&_th]:text-left`}>
         {mine ? text : <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown>}
       </div>

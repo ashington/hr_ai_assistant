@@ -5,6 +5,8 @@
 }
 
 body { @apply bg-slate-50 text-slate-800 antialiased; }
+/* Reserve the scrollbar space so content width doesn't jump between short and long pages. */
+html { scrollbar-gutter: stable; }
 
 #print-root { display: none; }
 
