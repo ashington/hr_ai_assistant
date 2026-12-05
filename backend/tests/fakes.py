@@ -17,9 +17,8 @@ JD_CRITERIA = CRITERIA + [
 
 
 class FakeLLM:
-    def __init__(self, scores: dict[str, int] | None = None, recommendation="Strong fit"):
+    def __init__(self, scores: dict[str, int] | None = None):
         self.scores = scores or {"Python backend development": 9, "PostgreSQL": 8, "Kubernetes": 5}
-        self.recommendation = recommendation
         self.calls: list[tuple[str, str]] = []
 
     async def health(self):
@@ -40,7 +39,6 @@ class FakeLLM:
                 profile=CandidateProfile(name=name, skills=["Python"], total_experience_years=6),
                 criterion_scores=[CriterionScore(criterion=k, score=v, evidence="quote") for k, v in self.scores.items()],
                 strengths=["Strong Python"], gaps=["No K8s"], red_flags=[], summary="Good.",
-                recommendation=self.recommendation,
             )
         if schema is CompareOut:
             ids = [l.split('"')[3] for l in prompt.splitlines() if '"candidate_id"' in l]

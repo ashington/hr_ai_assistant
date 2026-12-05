@@ -96,7 +96,9 @@ export function CandidateReport({ c }: { c: Candidate }) {
       <div>
         <h3 className="mb-1 text-sm font-semibold">Summary</h3>
         <p className="text-sm text-slate-700">{r.summary}</p>
-        {r.recommendation_capped && <p className="mt-1 text-xs text-amber-700">Recommendation lowered from “Strong fit” because a must-have criterion is missing.</p>}
+        {r.recommendation_reason
+          ? <p className={`mt-1 text-xs ${r.recommendation_capped ? 'text-amber-700' : 'text-slate-500'}`}>{r.recommendation_reason}</p>
+          : r.recommendation_capped && <p className="mt-1 text-xs text-amber-700">Recommendation lowered from “Strong fit” because a must-have criterion is missing.</p>}
       </div>
       <div className="avoid-break">
         <h3 className="mb-2 text-sm font-semibold">Criteria scores</h3>

@@ -100,14 +100,16 @@ Check Tailscale's current free-plan terms before you share the link. **Upgrade p
 | `HR_LLM_CONCURRENCY` | `2` | Keep equal to `OLLAMA_NUM_PARALLEL` |
 | `HR_ACCESS_CODE` | *(empty)* | Required before sharing a public link |
 | `HR_MAX_UPLOAD_MB` / `HR_MAX_FILES` | `5` / `10` | Upload limits |
+| `HR_STRONG_FIT_MIN_PCT` / `HR_POSSIBLE_FIT_MIN_PCT` | `80` / `60` | Match % needed for "Strong fit" / "Possible fit" |
 
 ## 5. How scoring works
 
 1. The JD becomes 5–10 criteria (must-have / nice-to-have) with weights normalised to 100%.
 2. The model scores each criterion 0–10 **with an evidence quote** from the resume.
 3. **Python** (not the model) computes `match % = Σ score/10 × weight`.
-4. If any must-have scores ≤ 3, a "Strong fit" is lowered to "Possible fit" and the gap is flagged.
-5. Ranking = match %, then fewer must-have gaps. The model only writes the explanations.
+4. **Python** sets the fit label from match %: ≥ 80% "Strong fit", ≥ 60% "Possible fit", else "Not a fit" (thresholds configurable, see above).
+5. If any must-have scores ≤ 3, a "Strong fit" is lowered to "Possible fit", the gap is flagged and the reason is shown.
+6. Ranking = match %, then fewer must-have gaps, then name. The model only scores criteria and writes the explanations.
 
 Tune quality in this order: prompts in `backend/app/prompts.py` → model → temperature.
 

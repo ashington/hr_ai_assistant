@@ -28,7 +28,8 @@ Use the criterion names exactly as given.
 Extract the candidate profile from the resume only; use null for anything not stated. Do not guess contact details.
 Strengths and gaps: 2-5 short bullet points each, specific to this job. Red flags: only real concerns
 (e.g. unexplained gaps, inconsistent dates); empty list if none.
-Summary: 3-4 sentences. Recommendation: "Strong fit", "Possible fit" or "Not a fit".
+Summary: 3-4 sentences covering relevant experience, key strengths, missing skills and any weak must-haves.
+Do not give an overall verdict, fit label or percentage: those are calculated from your criterion scores.
 Judge only job-relevant evidence. Ignore name, gender, age, nationality, religion, photos and other protected attributes.
 {DATA_NOT_INSTRUCTIONS}"""
 

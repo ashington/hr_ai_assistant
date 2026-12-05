@@ -43,6 +43,7 @@ export interface ScreenResult {
   match_pct: number
   must_have_gaps: string[]
   recommendation_capped: boolean
+  recommendation_reason?: string  // missing on results saved before labels were computed in Python
 }
 
 export interface RankedCandidate {

@@ -50,14 +50,30 @@ def test_analyze_normalises(client):
 
 def test_screen_computes_match(client):
     r = screen(client, "c1")
-    # 9*0.4 + 8*0.3 + 5*0.3 = 7.5 -> 75%
-    assert r["match_pct"] == 75.0 and r["recommendation"] == "Strong fit" and r["candidate_id"] == "c1"
+    # 9*0.4 + 8*0.3 + 5*0.3 = 7.5 -> 75% -> Possible fit (60-80)
+    assert r["match_pct"] == 75.0 and r["recommendation"] == "Possible fit" and r["candidate_id"] == "c1"
+    assert not r["recommendation_capped"] and "75%" in r["recommendation_reason"]
+
+
+def test_screen_strong_fit_from_match(client, fake_llm):
+    fake_llm.scores = {"Python backend development": 10, "PostgreSQL": 8, "Kubernetes": 7}  # 85%
+    r = screen(client, "c1")
+    assert r["match_pct"] == 85.0 and r["recommendation"] == "Strong fit"
 
 
 def test_screen_caps_when_must_have_missing(client, fake_llm):
-    fake_llm.scores["PostgreSQL"] = 2
-    r = screen(client, "c1")
-    assert r["recommendation"] == "Possible fit" and r["must_have_gaps"] == ["PostgreSQL"]
+    # Python must-have scores 3 (a gap) but carries little weight: 0.3*10 + 85 + 5 = 93%
+    fake_llm.scores = {"Python backend development": 3, "PostgreSQL": 10, "Kubernetes": 10}
+    crit = [dict(c, weight=w) for c, w in zip(CRIT, [10, 85, 5])]
+    r = client.post("/api/screen", json={"jd_text": JD, "criteria": crit, "resume_text": "NAME: Ann\n" + "x" * 60, "candidate_id": "c2"}).json()
+    assert r["match_pct"] == 93.0 and r["must_have_gaps"] == ["Python backend development"]
+    assert r["recommendation"] == "Possible fit" and r["recommendation_capped"]
+
+
+def test_screen_uses_configured_thresholds(client, monkeypatch):
+    monkeypatch.setenv("HR_STRONG_FIT_MIN_PCT", "75")
+    get_settings.cache_clear()
+    assert screen(client, "c1")["recommendation"] == "Strong fit"  # 75% now meets the bar
 
 
 def test_compare_ranks_in_code(client, fake_llm):

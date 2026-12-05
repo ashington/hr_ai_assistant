@@ -80,11 +80,11 @@ async def jd_analyze(req: JDAnalyzeRequest, llm: LLM = Depends(get_llm)):
 
 
 @router.post("/screen", response_model=ScreenResult)
-async def screen(req: ScreenRequest, llm: LLM = Depends(get_llm)):
+async def screen(req: ScreenRequest, llm: LLM = Depends(get_llm), s: Settings = Depends(get_settings)):
     criteria = normalize_weights(req.criteria)
     prompt = prompts.screen_input(req.jd_text, criteria, req.resume_text)
     out = await llm.generate(prompts.SCREEN, prompt, ScreenOut, task="screen")
-    return build_result(out, criteria, req.candidate_id, req.filename)
+    return build_result(out, criteria, req.candidate_id, req.filename, s.strong_fit_min_pct, s.possible_fit_min_pct)
 
 
 @router.post("/compare", response_model=CompareResponse)

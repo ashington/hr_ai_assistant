@@ -1,7 +1,9 @@
 """Deterministic scoring: everything numeric is done here, never by the LLM."""
-from .schemas import Criterion, CriterionScore, ScreenOut, ScreenResult
+from .schemas import Criterion, CriterionScore, Recommendation, ScreenOut, ScreenResult
 
 MUST_HAVE_GAP_SCORE = 3  # a must-have scored at or below this is a gap
+STRONG_FIT_MIN_PCT = 80.0  # defaults; the API passes the configured values
+POSSIBLE_FIT_MIN_PCT = 60.0
 
 
 def _key(name: str) -> str:
@@ -55,26 +57,53 @@ def match_pct(scores: list[CriterionScore]) -> float:
     return round(sum(s.score / 10 * s.weight for s in scores) * 100 / total_weight, 1)
 
 
+def fit_label(pct: float, strong_min: float = STRONG_FIT_MIN_PCT, possible_min: float = POSSIBLE_FIT_MIN_PCT) -> Recommendation:
+    """Initial label from match % alone (thresholds are inclusive lower bounds)."""
+    if pct >= strong_min:
+        return "Strong fit"
+    if pct >= possible_min:
+        return "Possible fit"
+    return "Not a fit"
+
+
 def build_result(
-    out: ScreenOut, criteria: list[Criterion], candidate_id: str, filename: str
+    out: ScreenOut,
+    criteria: list[Criterion],
+    candidate_id: str,
+    filename: str,
+    strong_min: float = STRONG_FIT_MIN_PCT,
+    possible_min: float = POSSIBLE_FIT_MIN_PCT,
 ) -> ScreenResult:
     criteria = normalize_weights(criteria)
     scores = align_scores(criteria, out.criterion_scores)
+    pct = match_pct(scores)
     gaps = [s.criterion for s in scores if s.type == "must" and s.score <= MUST_HAVE_GAP_SCORE]
-    rec = out.recommendation
+    rec = fit_label(pct, strong_min, possible_min)
+    reason = f"Match {pct:g}%: {_band(rec, strong_min, possible_min)} → {rec}."
     capped = bool(gaps) and rec == "Strong fit"
     if capped:
         rec = "Possible fit"
+        reason += (f" Lowered to Possible fit: must-have gap{'s' if len(gaps) > 1 else ''} "
+                   f"(score ≤ {MUST_HAVE_GAP_SCORE}) in {', '.join(gaps)}.")
     return ScreenResult(
-        **out.model_dump(exclude={"criterion_scores", "recommendation"}),
+        **out.model_dump(exclude={"criterion_scores"}),
         criterion_scores=scores,
         recommendation=rec,
         candidate_id=candidate_id,
         filename=filename,
-        match_pct=match_pct(scores),
+        match_pct=pct,
         must_have_gaps=gaps,
         recommendation_capped=capped,
+        recommendation_reason=reason,
     )
+
+
+def _band(rec: Recommendation, strong_min: float, possible_min: float) -> str:
+    if rec == "Strong fit":
+        return f"≥ {strong_min:g}%"
+    if rec == "Possible fit":
+        return f"{possible_min:g}–{strong_min:g}%"
+    return f"< {possible_min:g}%"
 
 
 def rank_results(results: list[ScreenResult]) -> list[ScreenResult]:

@@ -45,12 +45,10 @@ class KeywordLLM:
                 cw = _words(name)
                 hit = len(cw & rw) / max(1, len(cw))
                 scores.append(CriterionScore(criterion=name, score=round(hit * 10), evidence=f"Keywords found: {', '.join(sorted(cw & rw)) or 'none'}"))
-            avg = sum(s.score for s in scores) / max(1, len(scores))
-            rec = "Strong fit" if avg >= 7 else "Possible fit" if avg >= 4 else "Not a fit"
             return ScreenOut(
                 profile=CandidateProfile(name=first[:60], email=(re.findall(r"[\w.]+@[\w.]+", resume) or [None])[0], skills=sorted(rw)[:8]),
                 criterion_scores=scores, strengths=["(demo) keyword overlap"], gaps=["(demo) not real analysis"], red_flags=[],
-                summary="Demo result from the keyword-based fake model.", recommendation=rec,
+                summary="Demo result from the keyword-based fake model.",
             )
         if schema is CompareOut:
             ids = re.findall(r'"candidate_id": "([^"]+)"', prompt)

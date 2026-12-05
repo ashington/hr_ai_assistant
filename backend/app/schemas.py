@@ -84,7 +84,6 @@ class ScreenOut(BaseModel):
     gaps: list[str]
     red_flags: list[str]
     summary: str
-    recommendation: Recommendation
 
 
 class ScreenRequest(BaseModel):
@@ -99,8 +98,10 @@ class ScreenResult(ScreenOut):
     candidate_id: str
     filename: str = ""
     match_pct: float
+    recommendation: Recommendation  # derived in Python from match_pct, never by the model
     must_have_gaps: list[str] = []
     recommendation_capped: bool = False
+    recommendation_reason: str = ""  # how the label was reached, for audit
 
 
 # ---------- Compare ----------
