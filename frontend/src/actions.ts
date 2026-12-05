@@ -87,6 +87,14 @@ export function jdIsDirty(s: { jdText: string; jdGenerated: { jd_markdown: strin
   return !!s.jdText.trim() && s.jdText !== s.jdGenerated?.jd_markdown
 }
 
+/** Where the current job description came from, in the same words everywhere. A JD with no
+ * generated record can only have come from the Assistant (Job setup's editor needs a JD first). */
+export function jdSource(s: { jdText: string; jdGenerated: { jd_markdown: string } | null }) {
+  if (!s.jdText.trim()) return null
+  if (!s.jdGenerated) return 'added in the Assistant'
+  return jdIsDirty(s) ? 'generated in Job setup, then edited' : 'generated in Job setup'
+}
+
 /**
  * Generates the JD from the role details on the Job page. Identical inputs reuse the last
  * result instead of calling the model again. A JD with different text makes criteria,

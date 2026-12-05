@@ -11,7 +11,7 @@ import { JobTab } from './tabs/JobTab'
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'assistant', label: 'Assistant', icon: '💬' },
-  { id: 'job', label: 'Job', icon: '📄' },
+  { id: 'job', label: 'Job setup', icon: '📄' },
   { id: 'candidates', label: 'Candidates', icon: '👥' },
   { id: 'compare', label: 'Compare & rank', icon: '📊' },
   { id: 'interviews', label: 'Interviews', icon: '🎯' },
@@ -44,7 +44,7 @@ function Shell() {
         <aside className="flex shrink-0 flex-col border-b border-slate-200 bg-white md:sticky md:top-0 md:h-screen md:w-60 md:border-b-0 md:border-r">
           <div className="px-5 py-3 md:py-5">
             <div className="text-lg font-semibold text-indigo-700">HR AI Assistant</div>
-            <div className="truncate text-xs text-slate-500">{jobTitle || 'No job selected'}</div>
+            <div className="truncate text-xs text-slate-500">{jobTitle || 'No job set up yet'}</div>
           </div>
           <nav className="flex gap-1 overflow-x-auto px-3 pb-2 md:block md:flex-1 md:space-y-0.5 md:pb-0">
             {TABS.map((t) => (

@@ -2,10 +2,10 @@
 
 A one-screen recruitment assistant that runs **entirely on your own Mac** using a local LLM (Ollama).
 
-- **Job descriptions**: generate a consistently structured JD from role details, edit it with a live preview, copy it or download DOCX/PDF; criteria and weights are extracted from it (an existing JD can still be dropped into the Assistant chat)
+- **Job setup** (structured workspace): enter role details, generate a consistently structured JD, edit it with a live preview, copy it or download DOCX/PDF, and manage the screening criteria and weights
 - **Screening**: each resume gets a match %, a Strong / Possible / Not-a-fit verdict, strengths, gaps, red flags and an **evidence quote for every score**
 - **Compare & rank**: ranking, "Why fit" / "Why not fit" reasons per candidate (must-haves first, each tied to a JD criterion), and a criteria heatmap
-- **Assistant chat**: drop a JD + resumes and get the ranked report in one go
+- **Assistant** (conversational workspace, the starting point): send an existing JD + resumes and get the ranked report in one go. There is one job at a time; a JD sent here becomes the job in Job setup, and both pages show the same "Current job"
 - **Interviews**: R1 technical, R2 behavioural & case study, R3 HR; up to 20 questions per round with expected answers, each tied to a JD criterion and scored 1–5, a JD-weighted round score, and a Proceed / Reject decision per round
 - **Exports**: Excel report (candidates, criterion scores, interview notes) and PDF reports/scorecards via the browser's print dialog
 

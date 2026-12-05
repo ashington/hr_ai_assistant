@@ -55,7 +55,7 @@ export function InterviewsTab() {
           }}>{questions.length ? 'Regenerate' : 'Generate'}</Button>
         </div>
       }>
-        {!s.jdText && <p className="text-sm text-amber-700">Add a job description first (Job tab).</p>}
+        {!s.jdText && <p className="text-sm text-amber-700">Add a job description first (Job setup or the Assistant).</p>}
         {s.jdText && !questions.length && <p className="text-sm text-slate-400">No questions yet. Choose how many (max 20) and click Generate.</p>}
         <ErrorText error={error} />
       </Card>

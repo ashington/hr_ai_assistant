@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { addResumes, analyzeJd, compareCandidates, downloadExcel, errMsg, loadJdFile, resetForNewJd, screenCandidates } from '../actions'
+import { JobStatus } from '../components/JobStatus'
 import { Button, PageHeader } from '../components/ui'
 import { candidateName, rankedCandidates, useStore } from '../store'
 
@@ -63,12 +64,15 @@ export function AssistantTab() {
       if (jdFiles.length || pastedJd.length >= 50) {
         if (jdFiles.length) await loadJdFile(jdFiles[0])
         else useStore.getState().set({ jdText: pastedJd })
+        // This JD is now the job everywhere: the previous job's title and generated JD record no longer
+        // describe it (the title is read from the new JD below). Role details in Job setup are kept.
+        useStore.getState().set({ jobTitle: '', jdGenerated: null })
         resetForNewJd()
         const criteria = await analyzeJd()
         const { jobTitle } = useStore.getState()
         say(`Got the job description${jobTitle ? ` for **${jobTitle}**` : ''}. Screening criteria:\n\n` +
           criteria.map((c) => `- ${c.name}: ${c.type === 'must' ? 'must-have' : 'nice-to-have'}, ${c.weight}%`).join('\n') +
-          '\n\nYou can adjust these in the Job tab.')
+          '\n\nReview or edit the job description and criteria in **Job setup**.')
       } else if (pastedJd) {
         say('That text is too short to be a job description. Paste the full JD, or attach it as a file.')
       }
@@ -117,7 +121,8 @@ export function AssistantTab() {
 
   return (
     <div>
-      <PageHeader title="Assistant" subtitle="Upload a JD and resumes here and get a ranked report." />
+      <PageHeader title="Assistant" subtitle="The conversational workspace: send a job description and resumes, and I'll set up the job, screen, rank and report in one go. The job is shared with Job setup." />
+      <div className="mb-3"><JobStatus onOpen={() => s.setTab('job')} /></div>
       {/* One panel fills the rest of the screen: history scrolls, the composer stays at the bottom. */}
       <div ref={panel} style={{ height }} className="relative flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
         onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false) }}
@@ -126,8 +131,8 @@ export function AssistantTab() {
           <div className={`${COLUMN} space-y-5 py-6`}>
             {/* Until the first message, a short intro and where to start; after that, only the conversation. */}
             {!s.chat.length && (
-              <Welcome jobTitle={s.criteria.length ? s.jobTitle || 'this job' : ''} criteria={s.criteria.length} busy={!!s.busy}
-                onAttach={() => fileInput.current?.click()} onPaste={() => input.current?.focus()} onWriteJd={() => s.setTab('job')} />
+              <Welcome hasJob={s.criteria.length > 0} busy={!!s.busy}
+                onAttach={() => fileInput.current?.click()} onWriteJd={() => s.setTab('job')} />
             )}
             {s.chat.map((m) => (
               <div key={m.id}>
@@ -192,11 +197,9 @@ export function AssistantTab() {
 }
 
 /** First-run intro: what the Assistant does and one clear place to start. Gone after the first message. */
-function Welcome({ jobTitle, criteria, busy, onAttach, onPaste, onWriteJd }: {
-  jobTitle: string; criteria: number; busy: boolean; onAttach: () => void; onPaste: () => void; onWriteJd: () => void
-}) {
+function Welcome({ hasJob, busy, onAttach, onWriteJd }: { hasJob: boolean; busy: boolean; onAttach: () => void; onWriteJd: () => void }) {
   const steps = [
-    ['📄', 'Criteria', 'Turns the job description into weighted must-have and nice-to-have criteria'],
+    ['📄', 'Screening criteria', 'Turns the job description into weighted must-have and nice-to-have criteria'],
     ['👥', 'Screening', 'Scores every resume against them, with an evidence quote for each score'],
     ['📊', 'Ranking', 'Ranks candidates with reasons why each fits or not'],
     ['🎯', 'Next steps', 'Interview questions per round and an Excel report'],
@@ -207,22 +210,19 @@ function Welcome({ jobTitle, criteria, busy, onAttach, onPaste, onWriteJd }: {
       <p className="mt-1 text-sm text-slate-600">Send a job description and resumes. I'll handle the steps below and report back here.</p>
       <div className="mt-4 rounded-lg bg-indigo-50 p-4">
         <div className="text-xs font-semibold uppercase tracking-wide text-indigo-700">Start here</div>
-        {jobTitle ? (
+        {hasJob ? (
           <>
-            <p className="mt-1 text-sm text-indigo-950"><b>{jobTitle}</b> is set up with {criteria} criteria. Add resumes to screen them.</p>
-            <div className="mt-3 flex flex-wrap justify-center gap-2">
-              <Button onClick={onAttach} disabled={busy}>📎 Attach resumes</Button>
-              <Button variant="secondary" onClick={onPaste}>Use a different job description</Button>
-            </div>
+            <p className="mt-1 text-sm text-indigo-950">The current job is ready. Attach resumes to screen them against it.</p>
+            <div className="mt-3"><Button onClick={onAttach} disabled={busy}>📎 Attach resumes</Button></div>
+            <p className="mt-3 text-xs text-indigo-900">Hiring for a different role? Attach or paste its job description instead; it replaces the current job.</p>
           </>
         ) : (
           <>
-            <p className="mt-1 text-sm text-indigo-950">Attach the job description and resumes together, or paste the job description first.</p>
-            <div className="mt-3 flex flex-wrap justify-center gap-2">
-              <Button onClick={onAttach} disabled={busy}>📎 Attach JD and resumes</Button>
-              <Button variant="secondary" onClick={onPaste}>Paste a job description</Button>
-              <Button variant="ghost" onClick={onWriteJd}>No JD yet? Write one</Button>
-            </div>
+            <p className="mt-1 text-sm text-indigo-950">Have a job description? Attach it with the resumes (or paste its text below) and press Send.</p>
+            <div className="mt-3"><Button onClick={onAttach} disabled={busy}>📎 Attach JD and resumes</Button></div>
+            <p className="mt-3 text-xs text-indigo-900">
+              No JD yet? <button type="button" className="font-medium text-indigo-700 underline hover:text-indigo-900" onClick={onWriteJd}>Create one in Job setup</button>, then come back to add resumes.
+            </p>
           </>
         )}
       </div>

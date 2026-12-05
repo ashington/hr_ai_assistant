@@ -17,7 +17,7 @@ export function CandidatesTab() {
       <PageHeader title="Candidates" subtitle={`Upload up to ${s.maxCandidates} resumes, screen them against the job, and download a report for each.`} />
       {!ready && (
         <div className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Set up the job first: add a JD and criteria in the <button className="font-medium underline" onClick={() => s.setTab('job')}>Job tab</button>.
+          Set up the job first: add a job description and screening criteria in <button className="font-medium underline" onClick={() => s.setTab('job')}>Job setup</button>, or send them in the Assistant.
         </div>
       )}
       <Card>

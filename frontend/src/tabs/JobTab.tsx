@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { analyzeJd, downloadJdDocx, generateJd, jdInputsKey, jdIsDirty, normalizeWeights, printView, resetJob } from '../actions'
 import { JdDocument } from '../components/JdDocument'
+import { JobStatus } from '../components/JobStatus'
 import { Button, Card, ErrorText, PageHeader, Pill, useAction } from '../components/ui'
 import { useStore } from '../store'
 import type { Criterion, JDForm } from '../types'
@@ -12,7 +13,8 @@ const EMPLOYMENT = ['Full-time', 'Part-time', 'Contract', 'Internship', 'Tempora
 export function JobTab() {
   return (
     <div className="space-y-5">
-      <PageHeader title="Job description" subtitle="Generate a professional JD from the role details, preview and edit it, then copy or download it." />
+      <PageHeader title="Job setup" subtitle="The structured workspace for the job: enter role details, generate and edit the job description, and set the screening criteria. The Assistant, Candidates, Compare & rank and Interviews all use this job." />
+      <JobStatus />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <RoleDetails />
         <JdPreview />
@@ -28,7 +30,7 @@ function confirmReplace() {
 }
 
 function RoleDetails() {
-  const { jdInputs, jdGenerated, set } = useStore()
+  const { jdInputs, jdGenerated, jdText, set } = useStore()
   const { run, error, busy } = useAction()
   const [titleError, setTitleError] = useState(false)
   const f = (k: keyof JDForm) => ({
@@ -45,6 +47,11 @@ function RoleDetails() {
   }
   return (
     <Card title="Role details">
+      {jdText.trim() && !jdGenerated && (
+        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          The current job description was added in the Assistant, so it wasn't generated from these details. Generating replaces it.
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm sm:col-span-2">Job title <span className="text-rose-600">*</span>
           <input className={`${input} ${titleError ? 'border-rose-500' : ''}`} aria-invalid={titleError} required {...f('title')} placeholder="e.g. Data Scientist" />
@@ -98,14 +105,14 @@ function JdPreview() {
     setCopied(true)
   })
   const reset = () => {
-    if (confirm('Reset the Job page? This clears the role details, the job description, its screening criteria, screening results, comparison and interview questions and grades. Uploaded resumes are kept.')) {
+    if (confirm('Reset Job setup? This clears the role details, the job description, its screening criteria, screening results, comparison and interview questions and grades. Uploaded resumes are kept.')) {
       setEditing(false)
       resetJob()
     }
   }
   return (
     <Card
-      title={<span className="flex items-center gap-2">Preview {dirty && has && <Pill tone="amber">{jdGenerated ? 'Edited' : 'Not generated here'}</Pill>}</span>}
+      title={<span className="flex items-center gap-2">Preview {dirty && has && <Pill tone="amber">{jdGenerated ? 'Edited' : 'Added in the Assistant'}</Pill>}</span>}
       actions={
         <>
           <Button variant="secondary" disabled={!has} onClick={() => setEditing(!editing)} aria-pressed={editing}>{editing ? 'Done editing' : 'Edit'}</Button>
@@ -117,7 +124,10 @@ function JdPreview() {
     >
       <span className="sr-only" role="status">{copied ? 'Job description copied to the clipboard' : ''}</span>
       {!has ? (
-        <p className="py-16 text-center text-sm text-slate-400">Fill in the role details and click <b>Generate job description</b>. The JD appears here.</p>
+        <div className="py-16 text-center text-sm text-slate-400">
+          <p>Fill in the role details and click <b>Generate job description</b>. The JD appears here.</p>
+          <p className="mt-2">Already have a JD? Attach it in the <button type="button" className="font-medium text-indigo-600 hover:underline" onClick={() => set({ tab: 'assistant' })}>Assistant</button>; it shows up here to review and edit.</p>
+        </div>
       ) : (
         <>
           {editing && (
