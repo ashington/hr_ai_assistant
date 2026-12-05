@@ -1,5 +1,5 @@
-import { TYPE_LABEL } from '../criteria'
 import { useState } from 'react'
+import { TYPE_LABEL } from '../criteria'
 import { generateQuestions, printView } from '../actions'
 import { Button, Card, ErrorText, PageHeader, Pill, useAction } from '../components/ui'
 import { isScore, questionCriterion, roundScore, SCORE_LABEL, SCORES } from '../interviewScore'
@@ -21,6 +21,16 @@ export function ScoreButtons({ value, onChange }: { value: Score | null; onChang
   )
 }
 
+/** What each round is for, matching what the question generator is asked to cover (backend prompts.INTERVIEW). */
+const ROUND_INFO: Record<Round, { name: string; short: string; purpose: string }> = {
+  R1: { name: 'Technical', short: 'Hard skills and domain knowledge',
+    purpose: 'Tests the hard skills and domain knowledge the job needs, from fundamentals to advanced, with practical scenarios.' },
+  R2: { name: 'Behavioural & case study', short: 'Past behaviour and realistic scenarios',
+    purpose: 'Mostly behavioural questions (expect STAR answers: Situation, Task, Action, Result), plus short case studies from the day-to-day work.' },
+  R3: { name: 'HR', short: 'Motivation, fit and practicalities',
+    purpose: 'Covers motivation, culture and values fit, career goals, work arrangement, notice period and compensation expectations.' },
+}
+
 export function InterviewsTab() {
   const s = useStore()
   const [round, setRound] = useState<Round>('R1')
@@ -31,42 +41,82 @@ export function InterviewsTab() {
   const candidate = s.candidates.find((c) => c.id === cid) ?? s.candidates[0]
   const grade = candidate ? s.grades[candidate.id]?.[round] ?? emptyGrade() : emptyGrade()
   const rated = questions.filter((q) => isScore(grade.questions[q.question]?.score)).length
+  const info = ROUND_INFO[round]
+  const generate = () => {
+    if (questions.length && !confirm(`Replace the ${questions.length} current ${round} questions? Ratings on the old questions will no longer show.`)) return
+    run(() => generateQuestions(round, count))
+  }
 
   return (
     <div className="space-y-5">
       <PageHeader title="Interview rounds" subtitle="Questions and expected answers built from the JD. Score each answer 1–5; the round score is weighted by the JD criteria." />
-      <div className="flex flex-wrap gap-2">
-        {ROUNDS.map((r) => (
-          <button key={r} onClick={() => setRound(r)}
-            className={`rounded-lg border px-4 py-2 text-sm font-medium ${round === r ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}>
-            {ROUND_LABEL[r]} {s.questions[r] ? `(${s.questions[r]!.length})` : ''}
-          </button>
-        ))}
+
+      {/* Round navigation: each round says what it covers and whether it has questions yet. */}
+      <div role="tablist" aria-label="Interview round" className="grid gap-2 sm:grid-cols-3">
+        {ROUNDS.map((r) => {
+          const n = s.questions[r]?.length ?? 0
+          const on = round === r
+          return (
+            <button key={r} role="tab" aria-selected={on} onClick={() => setRound(r)}
+              className={`min-w-0 rounded-xl border px-4 py-3 text-left transition ${on ? 'border-indigo-600 bg-indigo-50 ring-1 ring-indigo-600' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'}`}>
+              <div className="flex items-center gap-2">
+                <span className={`rounded-md px-1.5 py-0.5 text-xs font-bold ${on ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>{r}</span>
+                <span className={`text-sm font-semibold ${on ? 'text-indigo-900' : 'text-slate-900'}`}>{ROUND_INFO[r].name}</span>
+              </div>
+              <div className="mt-1 text-xs text-slate-500">{ROUND_INFO[r].short}</div>
+              <div className={`mt-2 text-xs font-medium ${n ? 'text-slate-700' : 'text-slate-400'}`}>{n ? `${n} question${n > 1 ? 's' : ''}` : 'No questions yet'}</div>
+            </button>
+          )
+        })}
       </div>
 
-      <Card title={`${ROUND_LABEL[round]}: questions`} actions={
-        <div className="flex items-center gap-2">
-          <label className="text-sm text-slate-600">How many
-            <input type="number" min={1} max={20} value={count} onChange={(e) => setCount(Math.min(20, Math.max(1, Number(e.target.value) || 1)))}
-              className="ml-2 w-16 rounded-lg border border-slate-300 px-2 py-1.5 text-sm" />
-          </label>
-          <Button disabled={busy || !s.jdText} onClick={() => {
-            if (questions.length && !confirm('Replace the current questions? Ratings on old questions will no longer show.')) return
-            run(() => generateQuestions(round, count))
-          }}>{questions.length ? 'Regenerate' : 'Generate'}</Button>
+      <Card>
+        <div role="tabpanel" aria-label={ROUND_LABEL[round]}>
+          <h2 className="text-base font-semibold text-slate-900">{ROUND_LABEL[round]}</h2>
+          <p className="mt-1 max-w-3xl text-sm text-slate-600">{info.purpose}</p>
+
+          {!s.jdText ? (
+            <div className="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              Questions are written from the job description. Add one in <button className="font-medium underline" onClick={() => s.setTab('job')}>Job setup</button> or the Assistant first.
+            </div>
+          ) : (
+            <div className={`mt-4 flex flex-wrap items-end gap-x-4 gap-y-3 rounded-lg p-4 ${questions.length ? 'border border-slate-200' : 'bg-indigo-50/60'}`}>
+              <label className="text-sm font-medium text-slate-700">Number of questions
+                <input type="number" min={1} max={20} value={count} onChange={(e) => setCount(Math.min(20, Math.max(1, Number(e.target.value) || 1)))}
+                  className="mt-1 block w-24 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm" />
+              </label>
+              <Button variant={questions.length ? 'secondary' : 'primary'} disabled={busy} onClick={generate}>
+                {questions.length ? `Regenerate ${count} questions` : `Generate ${count} ${round} questions`}
+              </Button>
+              <p className="min-w-0 flex-1 basis-64 text-xs text-slate-500">
+                Each question comes with an expected answer, what good looks like and red flags, and is linked to a JD criterion where possible. Up to 20 per round.
+                {questions.length > 0 && ' Regenerating replaces the current questions for every candidate.'}
+              </p>
+            </div>
+          )}
+          {s.jdText && !questions.length && !busy && (
+            <div className="mt-4 rounded-lg border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500">
+              <div className="font-medium text-slate-700">No {round} questions yet</div>
+              <div className="mt-1">Generate them above. Then pick a candidate to score their answers question by question.</div>
+            </div>
+          )}
+          <ErrorText error={error} />
         </div>
-      }>
-        {!s.jdText && <p className="text-sm text-amber-700">Add a job description first (Job setup or the Assistant).</p>}
-        {s.jdText && !questions.length && <p className="text-sm text-slate-400">No questions yet. Choose how many (max 20) and click Generate.</p>}
-        <ErrorText error={error} />
       </Card>
 
       {questions.length > 0 && (
-        !s.candidates.length ? <QuestionList questions={questions} /> : (
+        !s.candidates.length ? (
+          <>
+            <p className="rounded-lg bg-slate-100 px-4 py-3 text-sm text-slate-600">
+              To score answers, add resumes in <button className="font-medium underline" onClick={() => s.setTab('candidates')}>Candidates</button>. The questions below can be used as they are.
+            </p>
+            <QuestionList questions={questions} />
+          </>
+        ) : (
           <>
             <Card>
               <div className="flex flex-wrap items-center gap-3">
-                <label className="text-sm font-medium">Grading candidate
+                <label className="text-sm font-medium">Candidate being interviewed
                   <select value={candidate?.id} onChange={(e) => setCid(e.target.value)} className="ml-2 rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
                     {s.candidates.map((c) => <option key={c.id} value={c.id}>{candidateName(c)}</option>)}
                   </select>
