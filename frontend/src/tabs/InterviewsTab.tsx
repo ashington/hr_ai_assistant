@@ -1,3 +1,4 @@
+import { TYPE_LABEL } from '../criteria'
 import { useState } from 'react'
 import { generateQuestions, printView } from '../actions'
 import { Button, Card, ErrorText, PageHeader, Pill, useAction } from '../components/ui'
@@ -115,7 +116,7 @@ function QuestionList({ questions, round, candidateId }: { questions: Question[]
                     <select value={crit?.name ?? ''} onChange={(e) => setQuestionCriterion(round, q.question, e.target.value || null)}
                       className={`rounded-lg border px-2 py-1 text-sm ${crit ? 'border-slate-300' : 'border-amber-400 bg-amber-50'}`}>
                       <option value="">Not mapped (not counted in the round score)</option>
-                      {criteria.map((c) => <option key={c.name} value={c.name}>{c.name} ({c.type}, {Math.round(c.weight)}%)</option>)}
+                      {criteria.map((c) => <option key={c.name} value={c.name}>{c.name} ({TYPE_LABEL[c.type]}, {Math.round(c.weight)}%)</option>)}
                     </select>
                     <span className="text-xs text-slate-500">applies to every candidate</span>
                   </label>

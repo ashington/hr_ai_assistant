@@ -4,6 +4,7 @@ import { JdDocument } from '../components/JdDocument'
 import { JobStatus } from '../components/JobStatus'
 import { Button, Card, ErrorText, PageHeader, Pill, useAction } from '../components/ui'
 import { useStore } from '../store'
+import { checkCriteria, fmt, TYPE_LABEL } from '../criteria'
 import type { Criterion, JDForm } from '../types'
 
 const input = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500'
@@ -208,9 +209,10 @@ function JdPreview() {
 function CriteriaEditor() {
   const { criteria, jdText, set } = useStore()
   const { run, error, busy } = useAction()
-  const total = criteria.reduce((s, c) => s + (Number(c.weight) || 0), 0)
-  const ok = Math.abs(total - 100) < 0.5
+  const check = checkCriteria(criteria)
   const update = (i: number, p: Partial<Criterion>) => set({ criteria: criteria.map((c, k) => (k === i ? { ...c, ...p } : c)), comparison: null })
+  const remove = (i: number) => set({ criteria: criteria.filter((_, k) => k !== i), comparison: null })
+  const add = () => set({ criteria: [...criteria, { name: '', type: 'nice', weight: 10 }] })
   const next = nextStep({ jdText, criteria }) === 3
   const done = criteria.length > 0
   return (
@@ -224,8 +226,7 @@ function CriteriaEditor() {
           <Button variant={done ? 'secondary' : 'primary'} disabled={busy || jdText.trim().length < 50}
             onClick={() => (!criteria.length || confirm('Replace the current criteria with ones extracted from the JD?')) && run(analyzeJd)}
             title="AI suggests 5-10 criteria and weights from the job description">{done ? 'Re-extract from JD' : 'Extract from this JD'}</Button>
-          <Button variant="ghost" onClick={() => set({ criteria: [...criteria, { name: '', type: 'nice', weight: 10 }] })}>+ Add</Button>
-          {done && <Button variant="secondary" disabled={ok} onClick={() => set({ criteria: normalizeWeights(criteria) })}>Make total 100%</Button>}
+          {!done && <Button variant="ghost" onClick={add}>+ Add criterion</Button>}
         </>
       }
     >
@@ -235,39 +236,102 @@ function CriteriaEditor() {
         </p>
       ) : (
         <>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
-                <th className="pb-2">Criterion</th><th className="pb-2 w-36">Type</th><th className="pb-2 w-28">Weight %</th><th className="w-10" />
-              </tr>
-            </thead>
-            <tbody>
-              {criteria.map((c, i) => (
-                <tr key={i} className="border-t border-slate-100">
-                  <td className="py-1.5 pr-2"><input className={input} value={c.name} onChange={(e) => update(i, { name: e.target.value })} /></td>
-                  <td className="py-1.5 pr-2">
-                    <select className={input} value={c.type} onChange={(e) => update(i, { type: e.target.value as Criterion['type'] })}>
-                      <option value="must">Must-have</option><option value="nice">Nice-to-have</option>
-                    </select>
-                  </td>
-                  <td className="py-1.5 pr-2">
-                    <input type="number" min={0} className={input} value={c.weight} onChange={(e) => update(i, { weight: Number(e.target.value) })} />
-                  </td>
-                  <td><Button variant="danger" onClick={() => set({ criteria: criteria.filter((_, k) => k !== i) })} aria-label="Remove">✕</Button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className={`mt-3 text-sm font-medium ${ok ? 'text-emerald-700' : 'text-amber-700'}`}>
-            Total: {total.toFixed(1)}% {ok ? '✓' : '(weights are scaled to 100% when screening)'}
-          </p>
+          <WeightSummary check={check} onFix={() => set({ criteria: normalizeWeights(criteria), comparison: null })} />
+
+          <div className="mt-4 hidden grid-cols-[1.5rem_minmax(0,1fr)_14rem_7rem_2.25rem] gap-3 px-1 text-xs font-medium uppercase tracking-wide text-slate-500 md:grid">
+            <span>#</span><span>Criterion</span><span>Type</span><span>Weight</span><span />
+          </div>
+          <ol className="mt-1 divide-y divide-slate-100">
+            {criteria.map((c, i) => {
+              const r = check.rows[i]
+              const share = check.total > 0 && !r.error ? Number(c.weight) / check.total : 0
+              return (
+                <li key={i} className={`grid grid-cols-[1.5rem_minmax(0,1fr)_2.25rem] items-center gap-x-3 gap-y-2 border-l-4 py-2.5 pl-2 md:grid-cols-[1.5rem_minmax(0,1fr)_14rem_7rem_2.25rem] ${
+                  c.type === 'must' ? 'border-l-indigo-500' : 'border-l-slate-200'}`}>
+                  <span className="text-sm tabular-nums text-slate-400">{i + 1}</span>
+                  <div className="min-w-0">
+                    <input aria-label={`Criterion ${i + 1} name`} placeholder="e.g. Python" value={c.name} onChange={(e) => update(i, { name: e.target.value })}
+                      aria-invalid={!!r.error} className={`${input} font-medium text-slate-900 ${r.error ? 'border-rose-400 bg-rose-50/40' : ''}`} />
+                  </div>
+                  <Button variant="ghost" className="md:order-1" onClick={() => remove(i)} aria-label={`Remove criterion ${i + 1}`} title="Remove">✕</Button>
+                  {/* Type and weight drop to their own line on narrow screens. */}
+                  <div className="col-span-3 col-start-1 flex items-center gap-3 pl-9 md:col-span-1 md:col-start-auto md:pl-0">
+                    <TypeToggle value={c.type} onChange={(type) => update(i, { type })} label={`Criterion ${i + 1} type`} />
+                  </div>
+                  <div className="col-span-3 col-start-1 pl-9 md:col-span-1 md:col-start-auto md:pl-0">
+                    <label className="relative block max-w-32 md:max-w-none">
+                      <span className="sr-only">Criterion {i + 1} weight</span>
+                      <input type="number" min={0} step="any" inputMode="decimal" value={c.weight}
+                        onChange={(e) => update(i, { weight: Number(e.target.value) })}
+                        className={`${input} pr-7 text-right tabular-nums ${r.error && /weight/i.test(r.error) ? 'border-rose-400' : ''}`} />
+                      <span className="pointer-events-none absolute inset-y-0 right-2.5 grid place-items-center text-sm text-slate-400">%</span>
+                    </label>
+                    <div className="mt-1 h-1 max-w-32 overflow-hidden rounded-full bg-slate-100 md:max-w-none" title={`${fmt(share * 100)}% of the total`}>
+                      <div className={`h-full ${c.type === 'must' ? 'bg-indigo-500' : 'bg-slate-400'}`} style={{ width: `${Math.min(100, share * 100)}%` }} />
+                    </div>
+                  </div>
+                  {(r.error || r.warning) && (
+                    <p className={`col-span-3 col-start-2 text-xs md:order-2 md:col-span-3 md:col-start-2 ${r.error ? 'text-rose-700' : 'text-amber-700'}`}>
+                      {r.error ? '⚠ ' : ''}{r.error ?? r.warning}
+                    </p>
+                  )}
+                </li>
+              )
+            })}
+          </ol>
+          <button type="button" onClick={add}
+            className="mt-3 w-full rounded-lg border border-dashed border-slate-300 py-2 text-sm font-medium text-slate-600 hover:border-indigo-400 hover:text-indigo-700">
+            + Add criterion
+          </button>
+
           <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
-            <span className="text-sm text-slate-600">The job is ready. Next, add resumes and screen them.</span>
-            <Button className="ml-auto" onClick={() => set({ tab: 'candidates' })}>Go to Candidates →</Button>
+            {check.errorCount
+              ? <span className="text-sm text-rose-700">Fix the {check.errorCount === 1 ? 'criterion' : `${check.errorCount} criteria`} marked above before screening.</span>
+              : <span className="text-sm text-slate-600">The job is ready. Next, add resumes and screen them.</span>}
+            <Button className="ml-auto" variant={check.errorCount ? 'secondary' : 'primary'} onClick={() => set({ tab: 'candidates' })}>Go to Candidates →</Button>
           </div>
         </>
       )}
       <ErrorText error={error} />
     </Card>
+  )
+}
+
+/** Total weight, kept next to the criteria: green at 100%, amber with what screening will do otherwise. */
+function WeightSummary({ check, onFix }: { check: ReturnType<typeof checkCriteria>; onFix: () => void }) {
+  const pct = Math.min(100, check.total)
+  return (
+    <div className={`rounded-lg border px-4 py-3 ${check.totalOk ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`} role="status" aria-live="polite">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className={`text-sm font-semibold tabular-nums ${check.totalOk ? 'text-emerald-800' : 'text-amber-900'}`}>
+          Total weight: {fmt(check.total)}% {check.totalOk ? '✓' : `(${check.total < 100 ? `${fmt(100 - check.total)}% short` : `${fmt(check.total - 100)}% over`})`}
+        </span>
+        <span className="text-sm text-slate-600">
+          <span className="font-medium text-indigo-700">{check.counts.must} {TYPE_LABEL.must}</span> · {check.counts.nice} {TYPE_LABEL.nice}
+        </span>
+        {!check.totalOk && check.total > 0 && (
+          <Button variant="secondary" className="ml-auto" onClick={onFix} title="Scale the weights so they add up to 100% (also removes unnamed and repeated criteria)">Make total 100%</Button>
+        )}
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/80">
+        <div className={`h-full rounded-full ${check.totalOk ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: `${pct}%` }} />
+      </div>
+      {check.totalNote && <p className="mt-2 text-xs text-amber-900">{check.totalNote}</p>}
+      {check.noMustHave && <p className="mt-1 text-xs text-slate-600">No {TYPE_LABEL.must} criteria: candidates won't be flagged for missing essentials.</p>}
+    </div>
+  )
+}
+
+/** Must-have / Nice-to-have as a two-button switch, coloured so the two read differently at a glance. */
+function TypeToggle({ value, onChange, label }: { value: Criterion['type']; onChange: (t: Criterion['type']) => void; label: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex overflow-hidden rounded-lg border border-slate-300 text-xs font-medium">
+      {(['must', 'nice'] as const).map((t) => (
+        <button key={t} type="button" role="radio" aria-checked={value === t} onClick={() => onChange(t)}
+          className={`px-3 py-2 ${value === t ? (t === 'must' ? 'bg-indigo-600 text-white' : 'bg-slate-600 text-white') : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
+          {TYPE_LABEL[t]}
+        </button>
+      ))}
+    </div>
   )
 }

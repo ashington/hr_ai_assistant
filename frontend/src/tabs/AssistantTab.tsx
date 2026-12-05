@@ -1,3 +1,4 @@
+import { TYPE_LABEL } from '../criteria'
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -71,7 +72,7 @@ export function AssistantTab() {
         const criteria = await analyzeJd()
         const { jobTitle } = useStore.getState()
         say(`Got the job description${jobTitle ? ` for **${jobTitle}**` : ''}. Screening criteria:\n\n` +
-          criteria.map((c) => `- ${c.name}: ${c.type === 'must' ? 'must-have' : 'nice-to-have'}, ${c.weight}%`).join('\n') +
+          criteria.map((c) => `- ${c.name}: ${TYPE_LABEL[c.type]}, ${c.weight}%`).join('\n') +
           '\n\nReview or edit the job description and criteria in **Job setup**.')
       } else if (pastedJd) {
         say('That text is too short to be a job description. Paste the full JD, or attach it as a file.')

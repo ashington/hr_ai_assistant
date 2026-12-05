@@ -1,3 +1,4 @@
+import { TYPE_LABEL } from '../criteria'
 import { useState } from 'react'
 import { addResumes, printView, screenCandidates } from '../actions'
 import { Button, Card, Empty, ErrorText, FileDrop, List, MatchCircle, PageHeader, Pill, RecBadge, ScoreBar, useAction } from '../components/ui'
@@ -133,7 +134,7 @@ export function CandidateReport({ c }: { c: Candidate }) {
             <div key={s.criterion} className="grid gap-x-3 gap-y-1 border-t border-slate-100 py-2 sm:grid-cols-[minmax(0,30%)_8rem_minmax(0,1fr)]">
               <div className="min-w-0">
                 <div className="font-medium wrap-anywhere">{s.criterion}</div>
-                <div className="text-xs text-slate-500">{s.type === 'must' ? 'Must-have' : 'Nice-to-have'} · {s.weight}%</div>
+                <div className="text-xs text-slate-500">{TYPE_LABEL[s.type]} · {s.weight}%</div>
               </div>
               <div><ScoreBar score={s.score} /></div>
               <div className="min-w-0 text-xs italic text-slate-600 wrap-break-word">{s.evidence}</div>
