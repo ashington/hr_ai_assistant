@@ -57,6 +57,7 @@ export function CandidatesTab() {
 function CandidateCard({ c }: { c: Candidate & { rank?: number } }) {
   const { removeCandidate, grades, busy } = useStore()
   const [open, setOpen] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const { run, error } = useAction()
   const r = c.result
   const name = candidateName(c)
@@ -91,15 +92,29 @@ function CandidateCard({ c }: { c: Candidate & { rank?: number } }) {
           {c.screenError && <div className="mt-2 text-xs text-rose-600 wrap-break-word">Screening failed: {c.screenError}</div>}
         </div>
 
-        <div className="flex max-w-full flex-wrap items-center gap-1">
+        {/* Main action first, then secondary ones; Remove sits apart behind a divider and asks first. */}
+        <div className="flex max-w-full flex-wrap items-center gap-1.5">
           {r
-            ? <Button variant="accent" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide report' : 'View report'}</Button>
+            ? <Button onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Hide report' : 'View report'}</Button>
             : <Button disabled={!!busy} onClick={() => run(() => screenCandidates([c.id]))}>Screen</Button>}
-          {r && <Button variant="ghost" onClick={() => printView({ kind: 'candidate', id: c.id })}>PDF</Button>}
-          {r && <Button variant="ghost" disabled={!!busy} onClick={() => run(() => screenCandidates([c.id]))}>Re-screen</Button>}
-          <Button variant="danger" disabled={!!busy} onClick={() => removeCandidate(c.id)}>Remove</Button>
+          {r && <Button variant="secondary" onClick={() => printView({ kind: 'candidate', id: c.id })} title="Open the report as a printable PDF">PDF</Button>}
+          {r && <Button variant="secondary" disabled={!!busy} onClick={() => run(() => screenCandidates([c.id]))} title="Screen this resume again against the current job">Re-screen</Button>}
+          <span aria-hidden className="mx-1 h-6 w-px bg-slate-200" />
+          <Button variant="danger" disabled={!!busy || confirming} onClick={() => setConfirming(true)} aria-label={`Remove ${name}`}>Remove</Button>
         </div>
       </div>
+      {confirming && (
+        <div role="alertdialog" aria-label={`Remove ${name}?`} className="mx-5 mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3">
+          <p className="min-w-0 flex-1 basis-64 text-sm text-rose-900">
+            <span className="font-semibold">Remove {name}?</span>{' '}
+            This deletes the resume{r ? ', its screening result' : ''} and any interview ratings for this candidate, and clears the comparison. It can't be undone.
+          </p>
+          <div className="flex gap-2">
+            <Button variant="secondary" autoFocus onClick={() => setConfirming(false)}>Cancel</Button>
+            <Button variant="destructive" onClick={() => removeCandidate(c.id)}>Remove candidate</Button>
+          </div>
+        </div>
+      )}
       {error && <div className="px-5 pb-3"><ErrorText error={error} /></div>}
       {open && r && <div className="border-t border-slate-100 p-5"><CandidateReport c={c} /></div>}
     </section>

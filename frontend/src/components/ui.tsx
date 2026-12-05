@@ -3,7 +3,7 @@ import { errMsg } from '../actions'
 import { useStore } from '../store'
 import type { Recommendation } from '../types'
 
-type Variant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger'
+type Variant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger' | 'destructive'
 const VARIANTS: Record<Variant, string> = {
   primary: 'bg-indigo-600 text-white hover:bg-indigo-700 disabled:bg-indigo-300',
   /** the main action when it repeats on every row (lighter than primary) */
@@ -11,6 +11,8 @@ const VARIANTS: Record<Variant, string> = {
   secondary: 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 disabled:text-slate-400',
   ghost: 'text-slate-600 hover:bg-slate-100 disabled:text-slate-300',
   danger: 'text-rose-600 hover:bg-rose-50 disabled:text-rose-300',
+  /** the confirm button of a delete: solid, so it can't be mistaken for Cancel */
+  destructive: 'bg-rose-600 text-white hover:bg-rose-700 disabled:bg-rose-300',
 }
 
 export function Button({ variant = 'primary', className = '', ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
