@@ -87,7 +87,7 @@ function CandidateCard({ c }: { c: Candidate & { rank?: number } }) {
               <span key={i} className={`wrap-break-word ${d === status ? 'text-slate-600' : ''}`}>{i > 0 && <span aria-hidden className="mr-1.5 text-slate-300">·</span>}{d}</span>
             ))}
           </p>
-          {r && r.must_have_gaps.length > 0 && <MustHaveGaps gaps={r.must_have_gaps} />}
+          {r && r.must_have_gaps.length > 0 && <MustHaveGaps gaps={r.must_have_gaps} scores={r.criterion_scores} />}
           {c.screenError && <div className="mt-2 text-xs text-rose-600 wrap-break-word">Screening failed: {c.screenError}</div>}
         </div>
 
@@ -108,21 +108,35 @@ function CandidateCard({ c }: { c: Candidate & { rank?: number } }) {
 
 const GAPS_SHOWN = 3
 
-/** Missing must-haves as wrapping chips on their own row; long lists collapse behind "+N more". */
-function MustHaveGaps({ gaps }: { gaps: string[] }) {
+/**
+ * Must-haves the screening scored 3/10 or less (the result's must_have_gaps; nothing is inferred
+ * here). Each chip shows its score, so "weak evidence" isn't read as "definitely absent". Up to
+ * three show as chips; more collapse to two chips and a "+N more" that opens the full list.
+ */
+function MustHaveGaps({ gaps, scores }: { gaps: string[]; scores: { criterion: string; score: number }[] }) {
   const [all, setAll] = useState(false)
   const shown = all || gaps.length <= GAPS_SHOWN ? gaps : gaps.slice(0, GAPS_SHOWN - 1)
   const hidden = gaps.length - shown.length
+  const scoreOf = (g: string) => scores.find((s) => s.criterion.trim().toLowerCase() === g.trim().toLowerCase())?.score
   return (
-    <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5">
-      <span className="text-xs font-medium text-rose-700">Missing must-have{gaps.length > 1 ? 's' : ''}:</span>
-      {shown.map((g) => <Pill key={g} tone="rose" wrap>{g}</Pill>)}
+    <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label={`Missing must-haves: ${gaps.join(', ')}`}>
+      <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-700" title="Must-have criteria scored 3/10 or less in screening">
+        <span aria-hidden>⚠</span> Missing must-have{gaps.length > 1 ? `s (${gaps.length})` : ''}
+      </span>
+      {shown.map((g) => {
+        const sc = scoreOf(g)
+        return (
+          <Pill key={g} tone="rose" wrap>
+            {g}{sc != null && <span className="ml-1 font-normal tabular-nums text-rose-600">· {sc}/10</span>}
+          </Pill>
+        )
+      })}
       {hidden > 0 && (
-        <button onClick={() => setAll(true)} title={gaps.slice(shown.length).join(', ')} aria-expanded={false}
+        <button type="button" onClick={() => setAll(true)} title={gaps.slice(shown.length).join(', ')} aria-expanded={false}
           className="rounded-full border border-rose-200 px-2 py-0.5 text-xs font-medium text-rose-700 hover:bg-rose-50">+{hidden} more</button>
       )}
       {all && gaps.length > GAPS_SHOWN && (
-        <button onClick={() => setAll(false)} aria-expanded className="text-xs font-medium text-slate-500 underline hover:text-slate-700">Show less</button>
+        <button type="button" onClick={() => setAll(false)} aria-expanded className="text-xs font-medium text-slate-500 underline hover:text-slate-700">Show fewer</button>
       )}
     </div>
   )
