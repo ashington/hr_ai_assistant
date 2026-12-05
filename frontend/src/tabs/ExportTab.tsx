@@ -7,11 +7,11 @@ import { ROUND_LABEL, ROUNDS, type Round } from '../types'
 
 /** The sheets backend/app/excel.py writes. */
 const SHEETS: [string, string][] = [
-  ['Candidates', 'one row per candidate in ranking order: contact details, match %, verdict, strengths, gaps, round scores and decisions'],
+  ['Summary', 'job, date generated, candidate and verdict counts'],
+  ['Candidates', 'one row per candidate in ranking order: verdict, match %, status, round scores and decisions, then summary, strengths, gaps, red flags and contact details'],
   ['Criterion Scores', 'each screening criterion with its score and the resume evidence'],
   ['Interview Notes', 'rated questions with scores and your notes'],
   ['Interview Scores', 'the criterion averages behind each round score'],
-  ['About', 'job title and date generated'],
 ]
 
 const SUBTITLE = 'Download the candidate report as Excel: details, screening scores, evidence and interview notes. Nothing is stored on the server, so download before closing the tab.'

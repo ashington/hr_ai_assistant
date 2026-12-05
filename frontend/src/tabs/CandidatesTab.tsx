@@ -186,12 +186,12 @@ export function CandidateReport({ c }: { c: Candidate }) {
           ? <p className={`mt-1 text-xs wrap-break-word ${r.recommendation_capped ? 'text-amber-700' : 'text-slate-500'}`}>{r.recommendation_reason}</p>
           : r.recommendation_capped && <p className="mt-1 text-xs text-amber-700">Recommendation lowered from “Strong fit” because a must-have criterion is missing.</p>}
       </div>
-      <div className="avoid-break">
-        <h3 className="mb-2 text-sm font-semibold">Criteria scores</h3>
+      <div>
+        <h3 className="mb-2 text-sm font-semibold break-after-avoid">Criteria scores</h3>
         {/* Grid rather than a table: three columns on wider screens, stacked on phones, long text wraps. */}
         <div className="text-sm">
           {r.criterion_scores.map((s) => (
-            <div key={s.criterion} className="grid gap-x-3 gap-y-1 border-t border-slate-100 py-2 sm:grid-cols-[minmax(0,30%)_8rem_minmax(0,1fr)]">
+            <div key={s.criterion} className="avoid-break grid gap-x-3 gap-y-1 border-t border-slate-100 py-2 sm:grid-cols-[minmax(0,30%)_8rem_minmax(0,1fr)] print:grid-cols-[30%_7rem_1fr]">
               <div className="min-w-0">
                 <div className="font-medium wrap-anywhere">{s.criterion}</div>
                 <div className="text-xs text-slate-500">{TYPE_LABEL[s.type]} · {s.weight}%</div>
@@ -202,7 +202,7 @@ export function CandidateReport({ c }: { c: Candidate }) {
           ))}
         </div>
       </div>
-      <div className="grid gap-5 sm:grid-cols-3 [&>div]:min-w-0">
+      <div className="avoid-break grid gap-5 sm:grid-cols-3 print:grid-cols-3 [&>div]:min-w-0">
         <div><h3 className="mb-1 text-sm font-semibold text-emerald-700">Strengths</h3><List items={r.strengths} /></div>
         <div><h3 className="mb-1 text-sm font-semibold text-amber-700">Gaps</h3><List items={r.gaps} /></div>
         <div><h3 className="mb-1 text-sm font-semibold text-rose-700">Red flags</h3><List items={r.red_flags} /></div>

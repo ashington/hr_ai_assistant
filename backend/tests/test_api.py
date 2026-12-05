@@ -124,17 +124,20 @@ def test_excel_export(client):
     resp = client.post("/api/export/excel", json=body)
     assert resp.status_code == 200 and "attachment" in resp.headers["content-disposition"]
     wb = load_workbook(io.BytesIO(resp.content))
-    assert wb.sheetnames == ["Candidates", "Criterion Scores", "Interview Notes", "Interview Scores", "About"]
+    assert wb.sheetnames == ["Summary", "Candidates", "Criterion Scores", "Interview Notes", "Interview Scores"]
+    assert wb["Summary"]["A1"].value == "Candidate report: Backend"
     ws = wb["Candidates"]
     headers = [c.value for c in ws[1]]
     row = dict(zip(headers, [c.value for c in ws[2]]))
-    assert row["Name"] == "Ann" and row["Match %"] == 0.75 and row["R1 score (1-5)"] == 4.28 and row["R1 decision"] == "Proceed"
+    assert row["Name"] == "Ann" and row["Verdict"] == r["recommendation"] and row["Match %"] == 0.75 and row["R1 score (1-5)"] == 4.28 and row["R1 decision"] == "Proceed"
     assert wb["Criterion Scores"].max_row == 4
     notes = [[c.value for c in row] for row in wb["Interview Notes"].iter_rows(min_row=2)]
-    assert notes == [["Ann", "R1", 1, "Q1", "PostgreSQL", 4, "ok"], ["Ann", "R1", 2, "Q2", "Not mapped (not counted)", 2, None]]
+    assert notes == [[1, "Ann", "R1", 1, "Q1", "PostgreSQL", 4, "ok"], [1, "Ann", "R1", 2, "Q2", "Not mapped (not counted)", 2, None]]
     scores = [[c.value for c in row] for row in wb["Interview Scores"].iter_rows(min_row=2)]
-    assert scores[0] == ["Ann", "R1", "PostgreSQL", 0.3, 1, 4]
-    assert scores[1][2].startswith("Weighted score (provisional") and scores[1][5] == 4.28
+    assert scores[0] == [1, "Ann", "R1", "PostgreSQL", 0.3, 1, 4]
+    assert scores[1][3].startswith("Weighted score (provisional") and scores[1][6] == 4.28
+    unscreened = dict(zip(headers, [c.value for c in ws[3]]))
+    assert unscreened["Verdict"] is None and unscreened["Status"] == "Not screened"
 
 
 @pytest.mark.parametrize("bad", [
