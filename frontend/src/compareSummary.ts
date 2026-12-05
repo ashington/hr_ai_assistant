@@ -6,8 +6,8 @@ export const VERDICTS: Recommendation[] = ['Strong fit', 'Possible fit', 'Not a 
  * names, match %, verdicts); nothing is re-scored here. */
 export function rankingSummary(ranking: RankedCandidate[]) {
   const [top, second] = ranking
+  // All three verdicts, zeros included, so the distribution always reads the same way.
   const counts = VERDICTS.map((v) => ({ verdict: v, count: ranking.filter((r) => r.recommendation === v).length }))
-    .filter((x) => x.count > 0)
   return {
     top: top ?? null,
     /** the runner-up when it has the same match % as the top candidate */

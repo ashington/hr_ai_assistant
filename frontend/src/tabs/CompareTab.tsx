@@ -104,36 +104,64 @@ function RankingRow({ r, expandAll }: { r: RankedCandidate; expandAll?: boolean 
   )
 }
 
-function SummaryBanner({ ranking, text }: { ranking: RankedCandidate[]; text: string }) {
+const VERDICT_TILE: Record<RankedCandidate['recommendation'], { box: string; text: string; bar: string }> = {
+  'Strong fit': { box: 'border-emerald-200 bg-emerald-50', text: 'text-emerald-800', bar: 'bg-emerald-500' },
+  'Possible fit': { box: 'border-amber-200 bg-amber-50', text: 'text-amber-800', bar: 'bg-amber-400' },
+  'Not a fit': { box: 'border-rose-200 bg-rose-50', text: 'text-rose-800', bar: 'bg-rose-400' },
+}
+
+/** The ranking at a glance, in three separate parts: who's on top, how the verdicts split, and who
+ * to interview. Built from the same rows as the list below, so order and verdicts always match. */
+function RankingSummary({ ranking, text }: { ranking: RankedCandidate[]; text: string }) {
   const s = rankingSummary(ranking)
   if (!s.top) return <p className="rounded-lg bg-indigo-50 p-4 text-sm text-indigo-950">{text}</p>
-  const head = 'text-xs font-semibold uppercase tracking-wide text-indigo-700'
+  const label = 'text-xs font-semibold uppercase tracking-wide text-slate-500'
   return (
-    <div className="grid gap-4 rounded-lg bg-indigo-50 p-4 text-sm text-indigo-950 @2xl:grid-cols-3 @2xl:gap-6 print:grid-cols-3">
-      <div className="min-w-0">
-        <div className={head}>Top candidate</div>
-        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="font-semibold wrap-break-word">{s.top.name}</span>
-          <span className="tabular-nums">{Math.round(s.top.match_pct)}%</span>
+    <div className="grid gap-4 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)] print:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)]">
+      <section className="min-w-0 rounded-lg border border-indigo-200 bg-indigo-50 p-4" aria-label="Top candidate">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-indigo-700">Top candidate</h3>
+        <p className="mt-1 text-lg font-semibold text-slate-900 wrap-break-word">{s.top.name}</p>
+        <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+          <span className="text-2xl font-bold tabular-nums text-indigo-700">{Math.round(s.top.match_pct)}%</span>
+          <span>match</span>
           <RecBadge rec={s.top.recommendation} />
-        </div>
-        {s.tiedWith && <p className="mt-1 text-xs text-indigo-800">Same match % as {s.tiedWith.name} (ranked second).</p>}
-      </div>
-      <div className="min-w-0">
-        <div className={head}>Fit distribution</div>
-        <div className="mt-1 flex flex-wrap items-center gap-2">
+        </p>
+        {s.tiedWith && <p className="mt-2 text-xs text-indigo-900">Tied on match % with {s.tiedWith.name}, ranked second.</p>}
+      </section>
+
+      <section className="min-w-0 rounded-lg border border-slate-200 p-4" aria-label="Fit distribution">
+        <h3 className={label}>Fit distribution <span className="font-normal normal-case tracking-normal">· {s.total} compared</span></h3>
+        <div className="mt-2 grid grid-cols-3 gap-2">
           {s.counts.map(({ verdict, count }) => (
-            <span key={verdict} className="flex items-center gap-1"><span className="font-semibold tabular-nums">{count}</span><RecBadge rec={verdict} /></span>
+            <div key={verdict} className={`rounded-lg border px-3 py-2 ${VERDICT_TILE[verdict].box}`}>
+              <div className={`text-2xl font-bold tabular-nums ${VERDICT_TILE[verdict].text}`}>{count}</div>
+              <div className={`text-xs font-medium ${VERDICT_TILE[verdict].text}`}>{verdict}</div>
+            </div>
           ))}
         </div>
-        <p className="mt-1 text-xs text-indigo-800">of {s.total} compared</p>
-      </div>
-      <div className="min-w-0">
-        <div className={head}>Interview first</div>
-        {s.interview.length
-          ? <ol className="mt-1 space-y-0.5">{s.interview.map((r) => <li key={r.candidate_id} className="wrap-break-word"><span className="tabular-nums text-indigo-700">#{r.rank}</span> {r.name}</li>)}</ol>
-          : <p className="mt-1">No compared candidate is a Strong or Possible fit.</p>}
-      </div>
+        <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+          {s.counts.map(({ verdict, count }) => count > 0 && (
+            <div key={verdict} className={VERDICT_TILE[verdict].bar} style={{ width: `${(count / s.total) * 100}%` }} />
+          ))}
+        </div>
+      </section>
+
+      <section className="min-w-0 rounded-lg border border-slate-200 p-4" aria-label="Recommended for interview">
+        <h3 className={label}>Recommended for interview</h3>
+        {s.interview.length ? (
+          <>
+            <ol className="mt-2 space-y-1 text-sm">
+              {s.interview.map((r) => (
+                <li key={r.candidate_id} className="flex gap-2">
+                  <span className="w-7 shrink-0 tabular-nums text-slate-400">#{r.rank}</span>
+                  <span className="min-w-0 font-medium text-slate-900 wrap-break-word">{r.name}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-2 text-xs text-slate-500">Highest-ranked Strong or Possible fits (up to 3).</p>
+          </>
+        ) : <p className="mt-2 text-sm text-slate-600">None yet: no candidate is a Strong or Possible fit.</p>}
+      </section>
     </div>
   )
 }
@@ -148,7 +176,7 @@ export function ComparisonView({ expandAll }: { expandAll?: boolean }) {
     <div className="@container space-y-6">
       {comparison.notice && <p className="rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900">{comparison.notice}</p>}
       {legacy && <p className="rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900">This comparison was made before fit reasons were added. Press Compare again to see them.</p>}
-      <SummaryBanner ranking={comparison.ranking} text={comparison.summary} />
+      <RankingSummary ranking={rows.map((x) => x.r)} text={comparison.summary} />
       <ol className="divide-y divide-slate-200">
         {rows.map(({ r }) => <RankingRow key={r.candidate_id} r={r} expandAll={expandAll} />)}
       </ol>

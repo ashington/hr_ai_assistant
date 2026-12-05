@@ -19,7 +19,7 @@ test('summary parts follow the given ranking', () => {
 test('tie and nobody to interview', () => {
   const s = rankingSummary([R('Ann', 40, 'Not a fit', 1), R('Bob', 40, 'Not a fit', 2)])
   assert.equal(s.tiedWith?.name, 'Bob')
-  assert.deepEqual(s.counts, [{ verdict: 'Not a fit', count: 2 }])
+  assert.deepEqual(s.counts, [{ verdict: 'Strong fit', count: 0 }, { verdict: 'Possible fit', count: 0 }, { verdict: 'Not a fit', count: 2 }])
   assert.deepEqual(s.interview, [])
 })
 
