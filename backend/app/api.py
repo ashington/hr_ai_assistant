@@ -1,24 +1,26 @@
-import json
+import logging
 import re
 import time
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 
+from . import compare as compare_text
 from . import prompts
 from .config import Settings, get_settings
 from .excel import build_report
 from .jd import markdown_to_docx, render_markdown
-from .llm import LLM
+from .llm import LLM, LLMError
 from .parsing import ParseError, extract_text
 from .schemas import (
     CompareOut, CompareRequest, CompareResponse, CriteriaOut, ExportRequest,
     InterviewOut, InterviewRequest, InterviewResponse, JDAnalyzeRequest, JDContent, JDDocxRequest,
-    JDGenerateRequest, JDGenerateResponse, ParsedFile, RankedCandidate, ScreenOut, ScreenRequest, ScreenResult,
+    JDGenerateRequest, JDGenerateResponse, ParsedFile, ScreenOut, ScreenRequest, ScreenResult,
 )
 from .scoring import build_result, map_questions, normalize_weights, rank_results
 
 router = APIRouter(prefix="/api")
+log = logging.getLogger("hr.api")
 
 
 def get_llm(request: Request) -> LLM:
@@ -108,35 +110,18 @@ async def screen(req: ScreenRequest, llm: LLM = Depends(get_llm), s: Settings = 
 
 @router.post("/compare", response_model=CompareResponse)
 async def compare(req: CompareRequest, llm: LLM = Depends(get_llm)):
+    """Ranking is deterministic (match %); the model only explains it, through neutral labels.
+    If the model fails, the ranking still comes back with fallback explanations."""
     ranked = rank_results(req.results)
-    brief = [
-        {
-            "candidate_id": r.candidate_id,
-            "rank": i,
-            "name": r.profile.name,
-            "match_pct": r.match_pct,
-            "recommendation": r.recommendation,
-            "experience_years": r.profile.total_experience_years,
-            "must_have_gaps": r.must_have_gaps,
-            "strengths": r.strengths,
-            "gaps": r.gaps,
-            "scores": {s.criterion: s.score for s in r.criterion_scores},
-        }
-        for i, r in enumerate(ranked, 1)
-    ]
-    prompt = prompts.compare_input(req.jd_text, json.dumps(brief, indent=1))
-    out = await llm.generate(prompts.COMPARE, prompt, CompareOut, task="compare")
-    why = {x.candidate_id: x.rationale for x in out.rationales}
-    return CompareResponse(
-        ranking=[
-            RankedCandidate(
-                candidate_id=r.candidate_id, name=r.profile.name, rank=i, match_pct=r.match_pct,
-                recommendation=r.recommendation, rationale=why.get(r.candidate_id, ""),
-            )
-            for i, r in enumerate(ranked, 1)
-        ],
-        summary=out.summary,
-    )
+    prompt = prompts.compare_input(req.jd_text, compare_text.brief(ranked))
+    out, notice = None, None
+    try:
+        out = await llm.generate(prompts.COMPARE, prompt, CompareOut, task="compare", temperature=0, seed=0)
+    except LLMError as e:
+        log.warning("compare: using fallback explanations: %s", e)
+        notice = "AI explanations are unavailable right now, so each row explains the ranking from screening results."
+    rows, summary = compare_text.build(ranked, out)
+    return CompareResponse(ranking=rows, summary=summary, notice=notice)
 
 
 @router.post("/interview", response_model=InterviewResponse)

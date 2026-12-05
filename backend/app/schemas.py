@@ -162,33 +162,54 @@ class ScreenResult(ScreenOut):
 
 
 # ---------- Compare ----------
-class RankRationale(BaseModel):
-    candidate_id: str
-    rationale: str
+# The model sees candidates only as neutral labels (C1, C2, ... in rank order): never names or
+# internal ids. It returns structured reasons; compare.py checks them and writes all user-facing
+# text from templates, inserting names itself.
+CompareText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=300)]
+
+
+class CandidateReasoning(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    candidate: Annotated[str, StringConstraints(pattern=r"^C[0-9]{1,2}$")]
+    strengths: list[CompareText] = Field(min_length=1, max_length=3)
+    gaps: list[CompareText] = Field(max_length=3)
+    trade_off: CompareText
 
 
 class CompareOut(BaseModel):
-    rationales: list[RankRationale]
-    summary: str
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    candidates: list[CandidateReasoning] = Field(min_length=1, max_length=25)
+    key_trade_off: CompareText
 
 
 class CompareRequest(BaseModel):
     jd_text: str = Field(min_length=50, max_length=40000)
     results: list[ScreenResult] = Field(min_length=2, max_length=25)
 
+    @field_validator("results")
+    @classmethod
+    def _unique_ids(cls, v: list[ScreenResult]) -> list[ScreenResult]:
+        if len({r.candidate_id for r in v}) != len(v):
+            raise ValueError("each candidate can be compared only once")
+        return v
+
 
 class RankedCandidate(BaseModel):
-    candidate_id: str
-    name: str
+    candidate_id: str  # for the app to find the record; never shown to users
+    name: str  # display name, made unique when two candidates share a name
     rank: int
     match_pct: float
     recommendation: Recommendation
-    rationale: str
+    rationale: str  # built from a template; names inserted by Python
+    rationale_source: Literal["ai", "fallback"]  # fallback = from screening data (AI reasons missing or invalid)
 
 
 class CompareResponse(BaseModel):
     ranking: list[RankedCandidate]
     summary: str
+    notice: str | None = None  # set when AI explanations were unavailable
 
 
 # ---------- Interview ----------

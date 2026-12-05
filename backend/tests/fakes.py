@@ -1,7 +1,9 @@
 """A fake LLM that returns canned, schema-valid answers (no Ollama needed)."""
+import re
+
 from app.schemas import (
     CandidateProfile, CompareOut, CriteriaOut, Criterion, CriterionScore, InterviewOut,
-    JDContent, Question, RankRationale, ScreenOut,
+    CandidateReasoning, JDContent, Question, ScreenOut,
 )
 
 CRITERIA = [
@@ -22,6 +24,7 @@ class FakeLLM:
         self.calls: list[tuple[str, str]] = []
         self.options: list[dict] = []  # temperature/seed passed with each call
         self.jd: JDContent | None = None  # what a JD call returns (None = the default below)
+        self.compare: CompareOut | Exception | None = None  # what a compare call returns (None = one valid entry per label)
 
     async def health(self):
         return {"ollama_up": True, "model_available": True}
@@ -51,8 +54,13 @@ class FakeLLM:
                 strengths=["Strong Python"], gaps=["No K8s"], red_flags=[], summary="Good.",
             )
         if schema is CompareOut:
-            ids = [l.split('"')[3] for l in prompt.splitlines() if '"candidate_id"' in l]
-            return CompareOut(rationales=[RankRationale(candidate_id=i, rationale=f"why {i}") for i in ids], summary="Summary.")
+            if isinstance(self.compare, Exception):
+                raise self.compare
+            labels = re.findall(r'"candidate": "(C\d+)"', prompt)
+            return self.compare or CompareOut(
+                candidates=[CandidateReasoning(candidate=l, strengths=[f"evidence for rank {l[1:]}"], gaps=[], trade_off="Solid overall") for l in labels],
+                key_trade_off="Depth versus breadth of experience",
+            )
         if schema is InterviewOut:
             # cycles through: exact name, different case, unknown name, none
             crit = ["PostgreSQL", "python BACKEND development", "Rust", None]

@@ -47,15 +47,19 @@ export interface ScreenResult {
 }
 
 export interface RankedCandidate {
+  /** internal key for finding the record: never display it */
   candidate_id: string
+  /** display name from the candidate record (made unique if two share a name) */
   name: string
   rank: number
   match_pct: number
   recommendation: Recommendation
+  /** written by the backend from a template; names inserted there, not by the AI */
   rationale: string
+  rationale_source: 'ai' | 'fallback'
 }
 
-export interface CompareResponse { ranking: RankedCandidate[]; summary: string }
+export interface CompareResponse { ranking: RankedCandidate[]; summary: string; notice?: string | null }
 
 export interface Question {
   question: string

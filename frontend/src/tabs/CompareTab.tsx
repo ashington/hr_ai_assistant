@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { compareCandidates, printView } from '../actions'
 import { Button, Card, Empty, ErrorText, PageHeader, RecBadge, useAction } from '../components/ui'
 import { candidateName, useStore } from '../store'
+import type { Candidate } from '../types'
 
 export function CompareTab() {
   const { candidates, comparison } = useStore()
@@ -10,6 +11,9 @@ export function CompareTab() {
   const { run, error, busy } = useAction()
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
   const valid = picked.filter((id) => screened.some((c) => c.id === id))
+  // Same rule as backend compare.display_names: add the file name when two candidates share a name.
+  const nameKey = (c: Candidate) => candidateName(c).trim().toLowerCase()
+  const label = (c: Candidate) => (screened.filter((x) => nameKey(x) === nameKey(c)).length > 1 ? `${candidateName(c)} (${c.filename})` : candidateName(c))
 
   if (screened.length < 2) return (
     <div><PageHeader title="Compare & rank" subtitle="Side-by-side ranking of screened candidates." />
@@ -30,7 +34,7 @@ export function CompareTab() {
           {screened.map((c) => (
             <label key={c.id} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${valid.includes(c.id) ? 'border-indigo-400 bg-indigo-50' : 'border-slate-200'}`}>
               <input type="checkbox" checked={valid.includes(c.id)} onChange={() => toggle(c.id)} />
-              {candidateName(c)} <span className="text-slate-500">{Math.round(c.result!.match_pct)}%</span>
+              {label(c)} <span className="text-slate-500">{Math.round(c.result!.match_pct)}%</span>
             </label>
           ))}
         </div>
@@ -52,6 +56,7 @@ export function ComparisonView() {
   const criteria = rows[0]?.c?.result?.criterion_scores.map((s) => s.criterion) ?? []
   return (
     <div className="space-y-6">
+      {comparison.notice && <p className="rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900">{comparison.notice}</p>}
       <p className="rounded-lg bg-indigo-50 p-4 text-sm text-indigo-950">{comparison.summary}</p>
       <table className="w-full text-sm">
         <thead><tr className="text-left text-xs uppercase tracking-wide text-slate-500"><th className="pb-2 w-10">#</th><th className="pb-2">Candidate</th><th className="pb-2 w-20">Match</th><th className="pb-2 w-32">Verdict</th><th className="pb-2">Why this position</th></tr></thead>
@@ -71,7 +76,7 @@ export function ComparisonView() {
         <h3 className="mb-2 text-sm font-semibold">Criteria heatmap (score out of 10)</h3>
         <table className="text-xs">
           <thead>
-            <tr><th className="p-1.5 text-left">Criterion</th>{rows.map(({ r }) => <th key={r.candidate_id} className="p-1.5 font-medium">{r.name.split(' ')[0]}</th>)}</tr>
+            <tr><th className="p-1.5 text-left">Criterion</th>{rows.map(({ r }) => <th key={r.candidate_id} className="max-w-32 p-1.5 font-medium wrap-break-word">{r.name}</th>)}</tr>
           </thead>
           <tbody>
             {criteria.map((name) => (

@@ -41,11 +41,16 @@ Do not give an overall verdict, fit label or percentage: those are calculated fr
 Judge only job-relevant evidence. Ignore name, gender, age, nationality, religion, photos and other protected attributes.
 {DATA_NOT_INSTRUCTIONS}"""
 
-COMPARE = f"""You are a hiring manager comparing screened candidates for one job.
-The candidates are already ranked by match score. For EACH candidate write a 1-2 sentence rationale
-for their position, referring to specific strengths and gaps relative to the others.
-Use the candidate_id values exactly as given.
-Then write a 3-5 sentence summary: who stands out, the key trade-offs, and who to interview first.
+COMPARE = f"""You are a hiring manager explaining a ranking of screened candidates for one job.
+The ranking, match scores and verdicts are final: explain them, never change them.
+Each candidate is identified only by a label (C1, C2, ...). Return one entry per label, with "candidate" set to that label.
+For each candidate, using only the job description and that candidate's own data:
+- strengths: 1-3 short phrases on what supports their position;
+- gaps: 0-3 short phrases on what holds them back (empty list if none);
+- trade_off: one sentence on how they compare with the others.
+key_trade_off: one sentence on the main trade-off across the whole group.
+Never write a label, name or identifier in any text: say "the top candidate" or "others" instead.
+Do not invent experience or skills that are not in the data.
 {DATA_NOT_INSTRUCTIONS}"""
 
 _INTERVIEW_COMMON = f"""Write exactly {{count}} interview questions tailored to the job description.

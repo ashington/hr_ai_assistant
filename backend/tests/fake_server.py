@@ -12,7 +12,7 @@ import uvicorn
 import app.main as main_module
 from app.schemas import (
     CandidateProfile, CompareOut, CriteriaOut, Criterion, CriterionScore, InterviewOut,
-    JDContent, Question, RankRationale, ScreenOut,
+    CandidateReasoning, JDContent, Question, ScreenOut,
 )
 
 
@@ -63,8 +63,12 @@ class KeywordLLM:
                 summary="Demo result from the keyword-based fake model.",
             )
         if schema is CompareOut:
-            ids = re.findall(r'"candidate_id": "([^"]+)"', prompt)
-            return CompareOut(rationales=[RankRationale(candidate_id=i, rationale="(demo) ranked by keyword score") for i in ids], summary="Demo comparison.")
+            labels = re.findall(r'"candidate": "(C\d+)"', prompt)
+            return CompareOut(
+                candidates=[CandidateReasoning(candidate=l, strengths=["(demo) keyword overlap with the JD"], gaps=["(demo) not real analysis"],
+                                               trade_off="(demo) placed by match score") for l in labels],
+                key_trade_off="(demo) keyword coverage versus depth",
+            )
         if schema is InterviewOut:
             n = int(re.search(r"exactly (\d+)", system).group(1))
             names = re.findall(r"^- (.+?) \((?:must|nice), weight", prompt, re.M) or [None]
